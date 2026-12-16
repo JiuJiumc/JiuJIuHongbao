@@ -81,13 +81,15 @@ public final class RedPacketManager {
 
     public void claim(Player player, RedPacket packet, String actor, BigDecimal amount) {
         var tx = new Tx(Kind.CLAIM, packet.getId(), packet.getSenderId(), actor, amount.movePointRight(2).longValueExact());
-        if (!submit(new Operation(tx, packet))) {
+        if (!submit(new Operation(tx, packet, player.getName()))) {
             packet.settle(actor, false);
             player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.wait")));
         }
     }
 
-    private record Operation(Tx tx, RedPacket packet) {}
+    private record Operation(Tx tx, RedPacket packet, String claimer) {
+        Operation(Tx tx, RedPacket packet) { this(tx, packet, null); }
+    }
     private synchronized boolean submit(Operation op) {
         Tx t = op.tx;
         if (broken || stopping || busy.size() >= 256 || review.size() >= 10000) return false;
@@ -167,6 +169,7 @@ public final class RedPacketManager {
     // Only the ledger worker updates durable outcomes. Null stays reserved until reviewed.
     private void complete(Operation op, Boolean paid) {
         Tx t = op.tx;
+        RedPacket.Winner result = null;
         try {
             if (paid == null) review.put(t.id(), t);
             else ledger.finish(t, paid, false);
@@ -175,7 +178,7 @@ public final class RedPacketManager {
                     if (Boolean.TRUE.equals(paid)) active.put(t.packet(), op.packet);
                 }
                 case CLAIM -> {
-                    op.packet.settle(t.actor(), !Boolean.FALSE.equals(paid));
+                    result = op.packet.finishClaim(t.actor(), op.claimer(), paid);
                     if (op.packet.isFullyClaimed()) active.remove(t.packet(), op.packet);
                 }
                 case REFUND -> {
@@ -193,6 +196,11 @@ public final class RedPacketManager {
         }
         if (stopping || paid == null) return;
         try {
+            if (paid && t.kind() == Kind.CLAIM) {
+                var winner = result;
+                SchedulerCompat.runGlobal(plugin, () -> plugin.getChatManager()
+                        .announceClaim(op.claimer(), op.packet(), t.amount(), winner));
+            }
             if (paid && t.kind() == Kind.SEND)
                 SchedulerCompat.runGlobal(plugin, () -> plugin.getChatManager().broadcastRedPacket(op.packet));
             dispatch(t.actor(), p -> {

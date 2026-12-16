@@ -65,6 +65,21 @@ public class RedPacket {
         return amount;
     }
 
+    public record Winner(String name, BigDecimal amount) {}
+    private Winner best;
+    private boolean uncertain;
+
+    // Only the ledger worker completes payouts. Return the result on the last confirmed share.
+    public synchronized Winner finishClaim(String id, String name, Boolean paid) {
+        settle(id, !Boolean.FALSE.equals(paid));
+        if (type != RedPacketType.LUCKY) return null;
+        if (paid == null) uncertain = true;
+        if (uncertain || !Boolean.TRUE.equals(paid)) return null;
+        BigDecimal amount = claimedPlayers.get(id);
+        if (best == null || amount.compareTo(best.amount()) > 0) best = new Winner(name, amount);
+        return isFullyClaimed() ? best : null;
+    }
+
     public synchronized void settle(String playerId, boolean paid) {
         if (!pending.remove(playerId)) throw new IllegalStateException();
         if (!paid) amounts.set(--cursor, claimedPlayers.remove(playerId));

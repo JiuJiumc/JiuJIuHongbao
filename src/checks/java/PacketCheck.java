@@ -6,6 +6,22 @@ import java.util.*;
 public class PacketCheck {
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     public static void main(String[] args) throws Exception {
+        for (int i = 0; i < 1000; i++) {
+            var type = i == 0 ? RedPacket.RedPacketType.NORMAL : RedPacket.RedPacketType.LUCKY;
+            var packet = new RedPacket("owner", "a", type, i == 1 ? new BigDecimal("0.02") : BigDecimal.TEN,
+                    2, 5, 2, new BigDecimal("0.01"));
+            packet.claim("retry");
+            check(packet.finishClaim("retry", "Retry", false) == null);
+            var a = packet.claim("a");
+            var b = packet.claim("b");
+            check(packet.finishClaim("b", "Bob", i == 2 ? null : Boolean.TRUE) == null);
+            var winner = packet.finishClaim("a", "Alice", true);
+            if (i == 0 || i == 2) check(winner == null);
+            else check(winner.name().equals(a.compareTo(b) > 0 ? "Alice" : "Bob")
+                    && winner.amount().equals(a.max(b)));
+            check(packet.claim("a") == null);
+        }
+        System.out.println("PASS 1000 winner cases incl tie, reverse settlement, retry, uncertain and normal");
         var gift = new RedPacket("system:target", "system", RedPacket.RedPacketType.NORMAL,
                 BigDecimal.TEN, 1, 5, 0, BigDecimal.ONE);
         check(gift.claim("other") == null);

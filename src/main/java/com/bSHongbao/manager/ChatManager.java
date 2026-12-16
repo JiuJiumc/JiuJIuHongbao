@@ -51,11 +51,19 @@ public class ChatManager {
     public void claimed(Player player, RedPacket packet, BigDecimal amount) {
         var config = plugin.getConfigManager();
         player.sendMessage(plugin.getConfigManager().render(config.getMessage("messages.success.packet-claimed", "{sender}", packet.getSenderName(), "{amount}", amount.toPlainString())));
-        if (config.broadcastClaims())
-            plugin.getServer().sendMessage(config.render(
-                config.getMessage("messages.chat.packet-claimed", "{claimer}", player.getName(),
-                    "{sender}", packet.getSenderName(), "{type}", packet.getType().getDisplayName(),
-                    "{amount}", amount.toPlainString())));
+    }
+
+    public void announceClaim(String name, RedPacket packet, BigDecimal amount, RedPacket.Winner winner) {
+        var config = plugin.getConfigManager();
+        if (!config.broadcastClaims()) return;
+        plugin.getServer().sendMessage(config.render(config.getMessage("messages.chat.packet-claimed",
+                "{claimer}", name, "{sender}", packet.getSenderName(), "{type}", packet.getType().getDisplayName(),
+                "{amount}", amount.toPlainString())));
+        if (winner != null && config.broadcastWinner()) {
+            plugin.getServer().sendMessage(config.render(config.getMessage("messages.chat.winner",
+                    "{winner}", winner.name(), "{sender}", packet.getSenderName(),
+                    "{amount}", winner.amount().toPlainString())));
+        }
     }
 
     public void sendExpirationNotice(Player player, BigDecimal refund) {

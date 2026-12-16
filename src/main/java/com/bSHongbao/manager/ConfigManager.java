@@ -17,6 +17,7 @@ public class ConfigManager {
         return com.bSHongbao.Coin.render(message.replace("金币", "{coin}"), config.getBoolean("coin-icon", true));
     }
 
+    public boolean broadcastWinner() { return config.getBoolean("redpacket.broadcast-winner", true); }
     public boolean broadcastClaims() { return config.getBoolean("redpacket.broadcast-claims", false); }
     public int capacity() { return Math.clamp(config.getInt("redpacket.capacity", 512), 1, 1024); }
     
