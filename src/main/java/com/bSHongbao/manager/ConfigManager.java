@@ -1,6 +1,6 @@
 package com.bSHongbao.manager;
 
-import com.bSHongbao.BSHongbao;
+import com.bSHongbao.JiuJIuHongbao;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.file.FileConfiguration;
 
@@ -11,14 +11,16 @@ import java.math.BigDecimal;
  * Configuration Manager
  */
 public class ConfigManager {
-    private final BSHongbao plugin;
-    private FileConfiguration config;
+    private final JiuJIuHongbao plugin;
+    private volatile FileConfiguration config;
+    public boolean broadcastClaims() { return config.getBoolean("redpacket.broadcast-claims", false); }
+    public int capacity() { return Math.clamp(config.getInt("redpacket.capacity", 512), 1, 1024); }
     
-    public ConfigManager(BSHongbao plugin) {
+    public ConfigManager(JiuJIuHongbao plugin) {
         this.plugin = plugin;
         loadConfig();
     }
-    
+
     /**
      * 加载配置文件
      */
@@ -33,8 +35,17 @@ public class ConfigManager {
     /**
      * 重新加载配置
      */
-    public void reloadConfig() {
-        loadConfig();
+    public void reloadConfig() throws Exception {
+        var next = new org.bukkit.configuration.file.YamlConfiguration();
+        next.load(new java.io.File(plugin.getDataFolder(), "config.yml"));
+        var candidate = new ConfigManager(plugin, next);
+        if (!candidate.validateConfig()) throw new IllegalArgumentException("Invalid configuration");
+        config = next;
+    }
+
+    private ConfigManager(JiuJIuHongbao plugin, FileConfiguration source) {
+        this.plugin = plugin;
+        this.config = source;
     }
     
     /**
@@ -203,6 +214,9 @@ public class ConfigManager {
             valid = false;
         }
         
-        return valid;
+        int normal = getItemSlot("items.normal-packet.slot");
+        int lucky = getItemSlot("items.lucky-packet.slot");
+        return valid && normal >= 0 && normal < 27 && lucky >= 0 && lucky < 27 && normal != lucky
+            && getMaxPacketCount() <= 500 && getExpirationMinutes() <= 10080;
     }
 }

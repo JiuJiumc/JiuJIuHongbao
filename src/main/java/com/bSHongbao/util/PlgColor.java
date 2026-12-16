@@ -99,8 +99,8 @@ public final class PlgColor {
     private PlgColor() {}
 
     public static void init(JavaPlugin plugin) {
-        // 修改：将 JavaPlugin 强制转换为 BSHongbao 类型来访问 getConfigManager()
-        String raw = ((com.bSHongbao.BSHongbao) plugin).getConfigManager().getSimplePrefix();
+        // 修改：将 JavaPlugin 强制转换为 JiuJIuHongbao 类型来访问 getConfigManager()
+        String raw = ((com.bSHongbao.JiuJIuHongbao) plugin).getConfigManager().getSimplePrefix();
         setPrefix(raw);
     }
 

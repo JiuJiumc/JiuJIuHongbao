@@ -1,6 +1,6 @@
 package com.bSHongbao.manager;
 
-import com.bSHongbao.BSHongbao;
+import com.bSHongbao.JiuJIuHongbao;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -14,11 +14,11 @@ import java.math.RoundingMode;
  * Economy System Manager
  */
 public class EconomyManager {
-    private final BSHongbao plugin;
+    private final JiuJIuHongbao plugin;
     private Economy economy;
     private boolean economyEnabled;
     
-    public EconomyManager(BSHongbao plugin) {
+    public EconomyManager(JiuJIuHongbao plugin) {
         this.plugin = plugin;
         this.economyEnabled = false;
         setupEconomy();
@@ -101,7 +101,7 @@ public class EconomyManager {
             net.milkbowl.vault.economy.EconomyResponse response = economy.withdrawPlayer(player, amount.doubleValue());
             
             if (response.transactionSuccess()) {
-                if (plugin.getConfig().getBoolean("debug", false)) {
+                if (plugin.getConfigManager().isDebugEnabled()) {
                     plugin.getLogger().info("Withdrew " + amount + " from " + player.getName() + ". New balance: " + response.balance);
                 }
                 return true;
@@ -110,8 +110,9 @@ public class EconomyManager {
                 return false;
             }
         } catch (Exception e) {
-            plugin.getLogger().warning("Exception during withdrawal for player " + player.getName() + ": " + e.getMessage());
-            return false;
+            plugin.getLogger().severe("RECONCILE withdrawal " + player.getUniqueId() + " amount=" + amount + " " + e);
+            player.sendMessage("§c交易结果未知，请联系管理员核账。");
+            throw new IllegalStateException("Vault transaction outcome unknown", e);
         }
     }
     
@@ -131,7 +132,7 @@ public class EconomyManager {
             net.milkbowl.vault.economy.EconomyResponse response = economy.depositPlayer(player, amount.doubleValue());
             
             if (response.transactionSuccess()) {
-                if (plugin.getConfig().getBoolean("debug", false)) {
+                if (plugin.getConfigManager().isDebugEnabled()) {
                     plugin.getLogger().info("Deposited " + amount + " to " + player.getName() + ". New balance: " + response.balance);
                 }
                 return true;
@@ -140,8 +141,9 @@ public class EconomyManager {
                 return false;
             }
         } catch (Exception e) {
-            plugin.getLogger().warning("Exception during deposit for player " + player.getName() + ": " + e.getMessage());
-            return false;
+            plugin.getLogger().severe("RECONCILE deposit " + player.getUniqueId() + " amount=" + amount + " " + e);
+            player.sendMessage("§c交易结果未知，请联系管理员核账。");
+            throw new IllegalStateException("Vault transaction outcome unknown", e);
         }
     }
     
@@ -197,6 +199,7 @@ public class EconomyManager {
      */
     public BigDecimal parseAmount(String amountStr) {
         try {
+            if (!amountStr.matches("[0-9]{1,10}(?:[.][0-9]{1,2})?")) return null;
             BigDecimal amount = new BigDecimal(amountStr).setScale(2, RoundingMode.HALF_UP);
             if (amount.compareTo(BigDecimal.ZERO) <= 0) {
                 return null;

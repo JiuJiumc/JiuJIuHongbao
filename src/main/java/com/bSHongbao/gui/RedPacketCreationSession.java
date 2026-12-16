@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 public class RedPacketCreationSession {
     private final RedPacket.RedPacketType type;
     private final long createTime;
-    private Step step;
+    private volatile Step step;
     private BigDecimal amount;
     
     public RedPacketCreationSession(RedPacket.RedPacketType type) {

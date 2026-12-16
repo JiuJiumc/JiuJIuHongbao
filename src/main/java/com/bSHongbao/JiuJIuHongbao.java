@@ -10,7 +10,7 @@ import net.milkbowl.vault.economy.Economy;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class BSHongbao extends JavaPlugin {
+public final class JiuJIuHongbao extends JavaPlugin {
     
     // 管理器实例
     private ConfigManager configManager;
@@ -28,6 +28,7 @@ public final class BSHongbao extends JavaPlugin {
     @Override
     public void onEnable() {
         // 检查Vault插件
+        getLogger().info("Folia=" + com.bSHongbao.util.SchedulerCompat.folia());
         if (!setupEconomy()) {
             getLogger().severe("未找到Vault插件或经济插件！插件将被禁用。");
             getServer().getPluginManager().disablePlugin(this);
@@ -52,8 +53,14 @@ public final class BSHongbao extends JavaPlugin {
         
         // 注册命令
         RedPacketCommand commandExecutor = new RedPacketCommand(this);
-        getCommand("BSHongbao").setExecutor(commandExecutor);
-        getCommand("BSHongbao").setTabCompleter(commandExecutor);
+        getCommand("JiuJIuHongbao").setExecutor(commandExecutor);
+        getCommand("jiujiuhongbao_claim").setExecutor((sender, command, label, args) -> {
+            if (sender instanceof org.bukkit.entity.Player player && args.length == 1
+                    && player.hasPermission("bshongbao.use"))
+                return chatManager.handleClaimCommand(player, args[0]);
+            return true;
+        });
+        getCommand("JiuJIuHongbao").setTabCompleter(commandExecutor);
         
         // 注册事件监听器
         getServer().getPluginManager().registerEvents(new PlayerListener(this), this);
@@ -62,7 +69,7 @@ public final class BSHongbao extends JavaPlugin {
         redPacketTask = new RedPacketTask(this);
         redPacketTask.start();
         
-        getLogger().info("BSHongbao 插件已启用！版本: " + getDescription().getVersion());
+        getLogger().info("JiuJIuHongbao 插件已启用！版本: " + getDescription().getVersion());
         
         if (configManager.isDebugEnabled()) {
             getLogger().info("调试模式已启用");
@@ -86,7 +93,7 @@ public final class BSHongbao extends JavaPlugin {
             redPacketGUI.clearAllSessions();
         }
         
-        getLogger().info("BSHongbao 插件已禁用！");
+        getLogger().info("JiuJIuHongbao 插件已禁用！");
     }
     
     /**
@@ -103,6 +110,7 @@ public final class BSHongbao extends JavaPlugin {
         }
         
         economy = rsp.getProvider();
+        if (economy != null) getLogger().info("Vault provider=" + economy.getName());
         return economy != null;
     }
     

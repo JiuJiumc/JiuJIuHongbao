@@ -1,6 +1,6 @@
 package com.bSHongbao.gui;
 
-import com.bSHongbao.BSHongbao;
+import com.bSHongbao.JiuJIuHongbao;
 import com.bSHongbao.model.RedPacket;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -19,20 +19,32 @@ import java.util.UUID;
  * Red Packet GUI Interface
  */
 public class RedPacketGUI {
-    private final BSHongbao plugin;
+    private final JiuJIuHongbao plugin;
     private final Map<UUID, RedPacketCreationSession> creationSessions;
     
-    public RedPacketGUI(BSHongbao plugin) {
+    public RedPacketGUI(JiuJIuHongbao plugin) {
         this.plugin = plugin;
-        this.creationSessions = new HashMap<>();
+        this.creationSessions = new java.util.concurrent.ConcurrentHashMap<>();
     }
     
     /**
      * 打开主界面
      */
+    public static final class Menu implements org.bukkit.inventory.InventoryHolder {
+        private Inventory inventory;
+        public Inventory getInventory() { return inventory; }
+        public boolean clicked;
+    }
+
+    public void expireSessions() {
+        creationSessions.values().removeIf(RedPacketCreationSession::isExpired);
+    }
+
     public void openMainGUI(Player player) {
+        creationSessions.remove(player.getUniqueId());
+        Menu menu = new Menu();
         String title = plugin.getConfigManager().getGuiTitle();
-        Inventory inventory = Bukkit.createInventory(null, 27, title); // 9x3 = 27 slots
+        Inventory inventory = menu.inventory = Bukkit.createInventory(menu, 27, title); // 9x3 = 27 slots
         
         // 填充装饰物品
         fillDecorationItems(inventory);
@@ -195,7 +207,7 @@ public class RedPacketGUI {
         // 检查是否取消
         if ("cancel".equalsIgnoreCase(message.trim())) {
             creationSessions.remove(playerId);
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.success.packet-created").replace("成功创建红包！", "已取消红包创建"));
+            player.sendMessage("§e已取消红包创建。");
             return true;
         }
         
@@ -267,8 +279,8 @@ public class RedPacketGUI {
         }
         
         // 完成红包创建
-        completeRedPacketCreation(player, session, count);
-        creationSessions.remove(player.getUniqueId());
+        if (creationSessions.remove(player.getUniqueId(), session))
+            completeRedPacketCreation(player, session, count);
         
         return true;
     }
@@ -280,21 +292,10 @@ public class RedPacketGUI {
         java.math.BigDecimal amount = session.getAmount();
         RedPacket.RedPacketType type = session.getType();
         
-        // 扣除金额
-        if (!plugin.getEconomyManager().withdraw(player, amount)) {
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.insufficient-funds", "{amount}", amount.toString()));
-            return;
-        }
-        
-        // 创建红包
-        RedPacket packet = plugin.getRedPacketManager().createRedPacket(
-                player.getUniqueId().toString(),
-                player.getName(),
-                type,
-                amount,
-                count
-        );
-        
+        if (!player.hasPermission("bshongbao.use")) return;
+        RedPacket packet = plugin.getRedPacketManager().send(player, type, amount, count);
+        if (packet == null) return;
+
         // 发送成功消息
         String successMsg = plugin.getConfigManager().getMessage("messages.success.packet-created", 
                 "{amount}", amount.toString(),

@@ -13,11 +13,17 @@ import java.util.Objects;
 public final class SchedulerCompat {
     private static final boolean IS_FOLIA = detectFolia();
 
+    public static boolean folia() { return IS_FOLIA; }
     private SchedulerCompat() {}
+
+    public static void async(Plugin plugin, Runnable work) {
+        if (IS_FOLIA) Bukkit.getAsyncScheduler().runNow(plugin, task -> work.run());
+        else Bukkit.getScheduler().runTaskAsynchronously(plugin, work);
+    }
 
     private static boolean detectFolia() {
         try {
-            Class.forName("io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler");
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
             return true;
         } catch (ClassNotFoundException ignored) {
             return false;
@@ -72,12 +78,7 @@ public final class SchedulerCompat {
     public static CancellableTask runAtFixedRateGlobal(Plugin plugin, Runnable task, long initialDelayTicks, long periodTicks) {
         if (IS_FOLIA) {
             // Folia 环境
-            Object scheduledTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, st -> task.run(), initialDelayTicks, periodTicks);
-            return () -> {
-                try {
-                    scheduledTask.getClass().getMethod("cancel").invoke(scheduledTask);
-                } catch (Exception ignored) {}
-            };
+            return Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, st -> task.run(), initialDelayTicks, periodTicks)::cancel;
         } else {
             // Spigot/Paper 环境
             BukkitTask bukkitTask = Bukkit.getScheduler().runTaskTimer(plugin, task, initialDelayTicks, periodTicks);

@@ -1,8 +1,12 @@
-# BSHongbao 红包插件配置文件
+# JiuJIuHongbao 红包插件配置文件
 # Red Packet Plugin Configuration
 
 # 红包设置 Red Packet Settings
 redpacket:
+  # 同时存在的红包上限，范围 1 至 1024
+  capacity: 512
+  # 是否向全服播报每次领取，大服建议关闭
+  broadcast-claims: false
   # 最低红包总金额 Minimum total amount
   min-total-amount: 1000.00
   
@@ -71,7 +75,7 @@ items:
     name: "&c&l普通红包"
     lore:
       - "&7点击发送普通红包"
-      - "&7每份金额相等"
+      - "&7按最小货币单位均分，尾差自动分配"
       - ""
       - "&e点击选择"
     slot: 11

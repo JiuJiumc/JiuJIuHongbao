@@ -1,46 +1,35 @@
-plugins {
-    id 'java'
-    id("xyz.jpenilla.run-paper") version "2.3.1"
-}
-
+plugins { id 'java' }
 group = 'com.bshongbao'
-version = '2.0.0'
-
-repositories {
-    mavenCentral()
-    // Paper 仓库 (包含 Folia API)
-    maven { url = "https://repo.papermc.io/repository/maven-public/" }
-    maven { url = "https://hub.spigotmc.org/nexus/content/repositories/snapshots/" }
-    maven { url = 'https://jitpack.io' }
-}
-
+version = '2.1.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+def server = providers.gradleProperty('serverDir').get()
 dependencies {
-    // 使用 1.20.1 的 Paper API 作为基础（可完美兼容到 1.21.1）
-    compileOnly("io.papermc.paper:paper-api:1.20.1-R0.1-SNAPSHOT")
-    compileOnly("com.github.MilkBowl:VaultAPI:1.7")
-}
-
-tasks {
-    runServer {
-        // 调试时使用的版本
-        minecraftVersion("1.21.1")
+    compileOnly fileTree("$server/libraries") {
+        include '**/shiroha-api/26.2.local-SNAPSHOT/*.jar', 'net/kyori/**/*.jar',
+                '**/annotations/**/*.jar', '**/bungeecord-chat/**/*.jar', '**/guava/**/*.jar'
     }
+    compileOnly files("$server/plugins/VaultUnlocked-2.20.3.jar")
 }
-
-java {
-    // 1.20.5 - 1.21.1 必须使用 Java 21
-    toolchain.languageVersion = JavaLanguageVersion.of(21)
-}
-
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-}
-
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 processResources {
-    def props = [version: version]
-    inputs.properties props
-    filteringCharset 'UTF-8'
-    filesMatching('plugin.yml') {
-        expand props
+    inputs.property 'version', project.version
+    filesMatching('plugin.yml') { expand(version: project.version) }
+}
+jar {
+    archiveFileName = project.name + '.jar'
+    from 'LICENSE'
+}
+
+sourceSets {
+    checks {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
     }
 }
+tasks.register('packetCheck', JavaExec) {
+    dependsOn checksClasses
+    classpath = sourceSets.checks.runtimeClasspath
+    mainClass = 'PacketCheck'
+    maxHeapSize = '32m'
+}
+check.dependsOn packetCheck

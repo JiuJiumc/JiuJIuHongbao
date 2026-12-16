@@ -1,6 +1,6 @@
 package com.bSHongbao.command;
 
-import com.bSHongbao.BSHongbao;
+import com.bSHongbao.JiuJIuHongbao;
 import com.bSHongbao.util.PlgColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -18,9 +18,9 @@ import java.util.List;
  * Red Packet Command Handler
  */
 public class RedPacketCommand implements CommandExecutor, TabCompleter {
-    private final BSHongbao plugin;
+    private final JiuJIuHongbao plugin;
     
-    public RedPacketCommand(BSHongbao plugin) {
+    public RedPacketCommand(JiuJIuHongbao plugin) {
         this.plugin = plugin;
     }
     
@@ -96,17 +96,23 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
             return;
         }
         
-        try {
-            plugin.getConfigManager().reloadConfig();
-            //player.sendMessage(plugin.getConfigManager().getMessage("messages.success.packet-created").replace("成功创建红包！", "配置文件重载成功！"));
-            PlgColor.sendPrefixedMessage(player, PlgColor.convertLegacyToMiniMessage(plugin.getConfigManager().getRawMessage("messages.success.reload-success")));
-
-            plugin.getLogger().info( player.getName()+"重载了配置文件");
-        } catch (Exception e) {
-            //player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.invalid-amount").replace("请输入有效的金额！", "配置文件重载失败！"));
-            PlgColor.sendPrefixedMessage(player, PlgColor.convertLegacyToMiniMessage(plugin.getConfigManager().getRawMessage("messages.errors.reload-error")));
-            plugin.getLogger().warning("Failed to reload configuration: " + e.getMessage());
-        }
+        var id = player.getUniqueId();
+        com.bSHongbao.util.SchedulerCompat.async(plugin, () -> {
+            String key;
+            try {
+                plugin.getConfigManager().reloadConfig();
+                plugin.getRedPacketGUI().clearAllSessions();
+                key = "messages.success.reload-success";
+            } catch (Exception e) {
+                plugin.getLogger().warning(e.toString());
+                key = "messages.errors.reload-error";
+            }
+            var target = org.bukkit.Bukkit.getPlayer(id);
+            String message = plugin.getConfigManager().getMessage(key);
+            if (target != null && plugin.isEnabled())
+                com.bSHongbao.util.SchedulerCompat.runEntityTask(plugin, target,
+                    () -> target.sendMessage(message), null);
+        });
     }
     
     /**
@@ -133,13 +139,13 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
      */
     private void sendHelpMessage(Player player) {
         player.sendMessage(plugin.getConfigManager().getPrefix() + "§e=== 红包系统帮助 ===");
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/BSHongbao open §f- 打开红包GUI");
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/BSHongbao help §f- 显示帮助信息");
+        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/JiuJIuHongbao open §f- 打开红包GUI");
+        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/JiuJIuHongbao help §f- 显示帮助信息");
         
         if (player.hasPermission("bshongbao.admin")) {
             player.sendMessage(plugin.getConfigManager().getPrefix() + "§c=== 管理员命令 ===");
-            player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/BSHongbao reload §f- 重载配置文件");
-            player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/BSHongbao info §f- 查看系统信息");
+            player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/JiuJIuHongbao reload §f- 重载配置文件");
+            player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/JiuJIuHongbao info §f- 查看系统信息");
         }
     }
     
