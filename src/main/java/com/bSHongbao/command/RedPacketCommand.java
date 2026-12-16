@@ -35,7 +35,7 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
                 && args.length > 0 && args[0].equalsIgnoreCase("system")) {
             Player target = args.length == 2 ? org.bukkit.Bukkit.getPlayerExact(args[1]) : null;
             if (target == null) {
-                sender.sendMessage("请使用 hongbao system <在线玩家名>");
+                sender.sendMessage("请使用 hb system <在线玩家名>");
                 return true;
             }
             com.bSHongbao.util.SchedulerCompat.runEntityTask(plugin, target,

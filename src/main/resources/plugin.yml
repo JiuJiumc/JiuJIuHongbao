@@ -13,10 +13,10 @@ softdepend: [FXVault, PlugManX]
 commands:
   hongbao:
     description: '打开啾啾红包，发送普通或拼手气红包'
-    usage: '/hongbao [open|help]'
+    usage: '/hb [open|help]'
     permission: bshongbao.use
     permission-message: "§6啾啾红包 §8› §c你还没有使用红包的权限。"
-    aliases: [jiujiuhongbao, redpacket]
+    aliases: [hb, jiujiuhongbao, redpacket]
   # 隐藏领取命令，防止玩家手动输入
   jiujiuhongbao_claim:
     description: '领取红包命令'

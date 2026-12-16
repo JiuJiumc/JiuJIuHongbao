@@ -6,7 +6,7 @@ redpacket:
   # 同时存在的红包上限，范围 1 至 1024
   capacity: 512
   # 是否向全服播报每次领取，大服建议关闭
-  broadcast-claims: false
+  broadcast-claims: true
   # 最低红包总金额 Minimum total amount
   min-total-amount: 10.00
   
@@ -36,11 +36,11 @@ messages:
   gui:
     main-title: "&c&l红包系统"
   help:
-    open: "&e/hongbao &7打开菜单，选择普通红包或拼手气红包"
+    open: "&e/hb &7打开菜单，选择普通红包或拼手气红包"
     claim: "&7收到红包时，点击聊天里的 &a[拆红包] &7即可领取。"
-    admin: "&e/hongbao info &7查看状态  &8·  &e/hongbao reload &7重载配置"
+    admin: "&e/hb info &7查看状态  &8·  &e/hb reload &7重载配置"
     info: "&7待领取 &e{active} &7个  &8·  &7你的待退款 &e{refunds} &7笔  &8·  &7版本 &f{version}  &8·  &7经济 &f{economy}"
-    console: "&7请在游戏内输入 &e/hongbao&7。控制台核账请用 &ehongbao review&7。"
+    console: "&7请在游戏内输入 &e/hb&7。控制台核账请用 &ehb review&7。"
   chat:
     packet-sent: "&e{player} &f发了一个 &c{type} &8· &6{amount} &7{coin} / &e{count} &7份  &a[拆红包]"
     hover: "&e点击领取 &f{player} &e的{type}。每人限领一份。"
@@ -58,13 +58,13 @@ messages:
     packet-not-found: "&7这个红包已领完或已过期。"
     self: "&7这是你发的红包，留给其他人拆吧。"
     reload-error: "&c配置重载失败，已保留原设置。请检查控制台日志。"
-    timeout: "&7输入已超时。输入 &e/hongbao &7重新发红包。"
+    timeout: "&7输入已超时。输入 &e/hb &7重新发红包。"
     unknown: "&c到账结果待核实。&7请勿重复操作，联系管理员核账。"
-    split: "&7金额精度或每份金额不符合要求，请用 &e/hongbao &7重新分配。"
-    busy: "&7暂时无法发出红包，请稍后用 &e/hongbao &7重试。"
+    split: "&7金额精度或每份金额不符合要求，请用 &e/hb &7重新分配。"
+    busy: "&7暂时无法发出红包，请稍后用 &e/hb &7重试。"
     wait: "&7交易处理中，请稍后再点。"
     failed: "&c交易未完成。&7请检查余额和权限，稍后再试。"
-    command: "&7没有这个用法。输入 &e/hongbao help &7查看帮助。"
+    command: "&7没有这个用法。输入 &e/hb help &7查看帮助。"
   success:
     packet-created: "&a红包已发出 &8· &6{amount} &7{coin}，共 &e{count} &7份。"
     packet-claimed: "&a你拆到了 &e{sender} &a的红包，&6{amount} &a{coin}已到账！"

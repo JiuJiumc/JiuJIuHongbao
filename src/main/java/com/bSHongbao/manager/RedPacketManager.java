@@ -268,11 +268,11 @@ public final class RedPacketManager {
                         review.values().stream().skip((long)(page - 1) * size).limit(size).toList();
             }
             if (rows == null) {
-                log.accept("用法 hongbao review <页码>，有效范围 1–" + pages);
+                log.accept("用法 hb review <页码>，有效范围 1–" + pages);
                 return;
             }
             log.accept("啾啾红包 · 待核账 " + count + " 笔，待退款 " + queued + " 笔，状态 " + (broken ? "暂停" : review.size() >= 10000 ? "已达核账上限" : "运行中")
-                    + " | " + page + "/" + pages + " | hongbao review <页码>");
+                    + " | " + page + "/" + pages + " | hb review <页码>");
             rows.forEach(t -> log.accept("交易 " + t.id() + " · " + switch (t.kind()) {
                 case SEND -> "发包扣款";
                 case CLAIM -> "领取入账";
@@ -287,7 +287,7 @@ public final class RedPacketManager {
     private synchronized void resolve(String[] args, Consumer<String> log) {
         if (stopping || broken || args.length != 3 || !Set.of("applied", "failed").contains(args[2])
                 ||  io.getQueue().size() >= 400) {
-            log.accept("未执行操作。核实流水后使用 hongbao review <交易ID> applied 或 failed。");
+            log.accept("未执行操作。核实流水后使用 hb review <交易ID> applied 或 failed。");
             return;
         }
         Tx t = review.get(args[1]);
