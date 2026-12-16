@@ -293,17 +293,7 @@ public class RedPacketGUI {
         RedPacket.RedPacketType type = session.getType();
         
         if (!player.hasPermission("bshongbao.use")) return;
-        RedPacket packet = plugin.getRedPacketManager().send(player, type, amount, count);
-        if (packet == null) return;
-
-        // 发送成功消息
-        String successMsg = plugin.getConfigManager().getMessage("messages.success.packet-created", 
-                "{amount}", amount.toString(),
-                "{count}", String.valueOf(count));
-        player.sendMessage(successMsg);
-        
-        // 广播红包消息
-        plugin.getChatManager().broadcastRedPacket(packet);
+        plugin.getRedPacketManager().send(player, type, amount, count);
     }
     
     /**

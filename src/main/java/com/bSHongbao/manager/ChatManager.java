@@ -39,22 +39,18 @@ public class ChatManager {
                 "messages.errors.packet-not-found" : "messages.errors.already-claimed"));
             return true;
         }
-        // Vault exceptions have unknown outcome. Quarantine instead of paying twice.
-        boolean paid = true;
-        try {
-            paid = plugin.getEconomyManager().deposit(player, amount);
-        } finally { manager.finish(packet, uuid, paid); }
-        if (!paid) {
-            player.sendMessage("§c入账失败，请稍后重试。");
-            return true;
-        }
+        manager.claim(player, packet, uuid, amount);
+        return true;
+    }
+
+    public void claimed(Player player, RedPacket packet, BigDecimal amount) {
+        var config = plugin.getConfigManager();
         player.sendMessage(config.getMessage("messages.success.packet-claimed", "{amount}", amount.toPlainString()));
         if (config.broadcastClaims())
             plugin.getServer().sendMessage(LegacyComponentSerializer.legacySection().deserialize(
                 config.getMessage("messages.chat.packet-claimed", "{claimer}", player.getName(),
                     "{sender}", packet.getSenderName(), "{type}", packet.getType().getDisplayName(),
                     "{amount}", amount.toPlainString())));
-        return true;
     }
 
     public void sendExpirationNotice(Player player, BigDecimal refund) {

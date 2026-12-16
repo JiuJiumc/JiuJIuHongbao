@@ -26,6 +26,12 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
     
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, String[] args) {
+        if ((sender instanceof org.bukkit.command.ConsoleCommandSender ||
+                sender instanceof org.bukkit.command.RemoteConsoleCommandSender)
+                && args.length > 0 && args[0].equalsIgnoreCase("review")) {
+            plugin.getRedPacketManager().reconcile(args, sender::sendMessage);
+            return true;
+        }
         // 检查是否为玩家
         if (!(sender instanceof Player)) {
             //sender.sendMessage("§c只有玩家可以使用此命令！");

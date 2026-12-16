@@ -43,7 +43,8 @@ public final class SchedulerCompat {
     public static void runEntityTask(Plugin plugin, Entity entity, Runnable task, Runnable retiredTask) {
         Objects.requireNonNull(entity, "entity cannot be null");
         if (IS_FOLIA) {
-            entity.getScheduler().run(plugin, scheduledTask -> task.run(), retiredTask);
+            if (entity.getScheduler().run(plugin, scheduledTask -> task.run(), retiredTask) == null
+                    && retiredTask != null) retiredTask.run();
         } else {
             Bukkit.getScheduler().runTask(plugin, task);
         }
