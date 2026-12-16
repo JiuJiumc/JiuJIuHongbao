@@ -38,6 +38,7 @@ public class ConfigManager {
     public void reloadConfig() throws Exception {
         var next = new org.bukkit.configuration.file.YamlConfiguration();
         next.load(new java.io.File(plugin.getDataFolder(), "config.yml"));
+        next.setDefaults(plugin.getConfig().getDefaults());
         var candidate = new ConfigManager(plugin, next);
         if (!candidate.validateConfig()) throw new IllegalArgumentException("Invalid configuration");
         config = next;
@@ -102,8 +103,10 @@ public class ConfigManager {
      * 获取消息并格式化
      */
     public String getMessage(String path) {
-        String message = config.getString(path, "消息语句未找到: " + path + "尝试删除配置文件重新生成或者是在github上找到缺失部分");
-        return getPrefix() + ChatColor.translateAlternateColorCodes('&', message);
+        String message = config.getString(path, "提示暂不可用，请联系管理员。");
+        return getPrefix() + ChatColor.translateAlternateColorCodes('&', message)
+                .replace("{min}", getMinTotalAmount().stripTrailingZeros().toPlainString())
+                .replace("{max}", String.valueOf(getMaxPacketCount()));
     }
     
     /**
@@ -126,7 +129,7 @@ public class ConfigManager {
      * 获取原始消息（不带前缀）
      */
     public String getRawMessage(String path) {
-        String message = config.getString(path, "消息语句未找到: " + path + "尝试删除配置文件重新生成或者是在github上找到缺失部分");
+        String message = config.getString(path, "提示暂不可用，请联系管理员。");
         return ChatColor.translateAlternateColorCodes('&', message);
     }
     

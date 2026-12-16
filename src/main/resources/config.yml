@@ -28,44 +28,50 @@ database:
   file:
     path: "data/redpackets.yml"
 
-# 消息设置 Message Settings
+# 聊天提示使用 & 颜色代码。保留花括号里的变量，金额和份数从上方设置读取。
 messages:
-  # 前缀 Prefix
-  prefix: "&6[红包] &r"
-  
-  # GUI标题 GUI Titles
+  prefix: "&6啾啾红包 &8› &f"
   gui:
     main-title: "&c&l红包系统"
-    
-  # 聊天消息 Chat Messages
+  help:
+    open: "&e/hongbao &7打开菜单，选择普通红包或拼手气红包"
+    claim: "&7收到红包时，点击聊天里的 &a[拆红包] &7即可领取。"
+    admin: "&e/hongbao info &7查看状态  &8·  &e/hongbao reload &7重载配置"
+    info: "&7待领取 &e{active} &7个  &8·  &7你的待退款 &e{refunds} &7笔  &8·  &7版本 &f{version}  &8·  &7经济 &f{economy}"
+    console: "&7请在游戏内输入 &e/hongbao&7。控制台核账请用 &ehongbao review&7。"
   chat:
-    packet-sent: "&e{player} &f发了一个&c【{type}】&f红包，&a[点击领取]"
-    packet-claimed: "&e{claimer} &f领了 &e{sender} &f的&c【{type}】&f红包，金额 &a{amount}"
-    packet-expired: "&6您的红包已过期，退还金额 &a{amount} &6到您的账户"
-    
-  # 错误消息 Error Messages
+    packet-sent: "&e{player} &f发了一个 &c{type} &8· &6{amount} &7金币 / &e{count} &7份  &a[拆红包]"
+    hover: "&e点击领取 &f{player} &e的{type}。每人限领一份。"
+    packet-claimed: "&e{claimer} &f拆开了 &e{sender} &f的{type}，获得 &6{amount} &f金币。"
+    packet-expired: "&7未领取的 &6{amount} &7金币已退回你的账户。"
   errors:
-    no-permission: "&c您没有权限使用此命令！"
-    insufficient-funds: "&c余额不足！需要 {amount}"
-    invalid-amount: "&c请输入有效的金额！"
-    invalid-count: "&c请输入有效的份数！"
-    amount-too-low: "&c红包总金额不能低于 {min}"
-    count-too-high: "&c红包份数不能超过 {max}"
-    already-claimed: "&c您已经领取过这个红包了！"
-    packet-not-found: "&c红包不存在或已过期！"
-    reload-error: "&c配置文件重载失败,请查看控制台输出信息!"
-    
-  # 成功消息 Success Messages
+    no-permission: "&c你还没有使用此命令的权限。"
+    economy: "&c暂时无法连接经济系统，请稍后再试。"
+    insufficient-funds: "&c余额不足。&7请重新输入金额，或输入 &e取消&7。"
+    invalid-amount: "&7请输入大于 0 的金额，最多两位小数，例如 &e{min}&7。"
+    invalid-count: "&7份数需要是 &e1～{max} &7之间的整数，请重新输入。"
+    amount-too-low: "&7红包至少需要 &6{min} &7金币，请重新输入。"
+    count-too-high: "&7一个红包最多分 &e{max} &7份，请重新输入。"
+    already-claimed: "&7你已经领过这个红包啦，每人限领一份。"
+    packet-not-found: "&7这个红包已领完或已过期。"
+    self: "&7这是你发的红包，留给其他人拆吧。"
+    reload-error: "&c配置重载失败，已保留原设置。请检查控制台日志。"
+    timeout: "&7输入已超时。输入 &e/hongbao &7重新发红包。"
+    unknown: "&c到账结果待核实。&7请勿重复操作，联系管理员核账。"
+    split: "&7金额精度或每份金额不符合要求，请用 &e/hongbao &7重新分配。"
+    busy: "&7暂时无法发出红包，请稍后用 &e/hongbao &7重试。"
+    wait: "&7交易处理中，请稍后再点。"
+    failed: "&c交易未完成。&7请检查余额和权限，稍后再试。"
+    command: "&7没有这个用法。输入 &e/hongbao help &7查看帮助。"
   success:
-    packet-created: "&a成功创建红包！总金额: &6{amount} &a份数: &e{count}"
-    packet-claimed: "&a恭喜！您领取了 &6{amount} &a的红包！"
-    reload-success: "&a配置文件已重新加载！"
-    
-  # 输入提示 Input Prompts
+    packet-created: "&a红包已发出 &8· &6{amount} &7金币，共 &e{count} &7份。"
+    packet-claimed: "&a你拆到了 &e{sender} &a的红包，&6{amount} &a金币已到账！"
+    reload-success: "&a红包配置已更新。"
+    cancelled: "&7已取消发红包，未扣款。"
   prompts:
-    enter-amount: "&e请在聊天栏输入红包总金额："
-    enter-count: "&e请在聊天栏输入红包份数："
-    cancel-hint: "&7输入 'cancel' 取消操作"
+    enter-amount: "&e1/2 &8· &f请输入{type}总金额，最低 &6{min} &f金币。"
+    enter-count: "&e2/2 &8· &6{amount} &f金币分成几份？请输入 &e1～{max} &f的整数。"
+    cancel-hint: "&8» &7输入 &e取消 &7或 &ecancel &7退出。"
 
 # 物品设置 Item Settings
 items:

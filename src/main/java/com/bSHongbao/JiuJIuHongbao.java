@@ -53,14 +53,15 @@ public final class JiuJIuHongbao extends JavaPlugin {
         
         // 注册命令
         RedPacketCommand commandExecutor = new RedPacketCommand(this);
-        getCommand("JiuJIuHongbao").setExecutor(commandExecutor);
+        getCommand("hongbao").setExecutor(commandExecutor);
         getCommand("jiujiuhongbao_claim").setExecutor((sender, command, label, args) -> {
             if (sender instanceof org.bukkit.entity.Player player && args.length == 1
                     && player.hasPermission("bshongbao.use"))
                 return chatManager.handleClaimCommand(player, args[0]);
             return true;
         });
-        getCommand("JiuJIuHongbao").setTabCompleter(commandExecutor);
+        getCommand("hongbao").setTabCompleter(commandExecutor);
+        getCommand("jiujiuhongbao_claim").setTabCompleter((s, c, a, args) -> java.util.List.of());
         
         // 注册事件监听器
         getServer().getPluginManager().registerEvents(new PlayerListener(this), this);

@@ -1,7 +1,6 @@
 package com.bSHongbao.command;
 
 import com.bSHongbao.JiuJIuHongbao;
-import com.bSHongbao.util.PlgColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -10,7 +9,6 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -34,8 +32,7 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
         }
         // 检查是否为玩家
         if (!(sender instanceof Player)) {
-            //sender.sendMessage("§c只有玩家可以使用此命令！");
-            PlgColor.sendPrefixedMessage(sender, PlgColor.RED + "只有玩家可以使用此命令！");
+            sender.sendMessage(plugin.getConfigManager().getMessage("messages.help.console"));
             return true;
         }
         
@@ -49,13 +46,13 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
         
         // 检查经济系统
         if (!plugin.getEconomyManager().isEconomyEnabled()) {
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.no-permission").replace("您没有权限使用此命令！", "经济系统未启用！"));
+            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.economy"));
             return true;
         }
         
         // 处理命令参数
         if (args.length == 0) {
-            sendHelpMessage(player);
+            handleOpenCommand(player);
             return true;
         }
         
@@ -75,7 +72,7 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
                 sendHelpMessage(player);
                 break;
             default:
-                sendHelpMessage(player);
+                player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.command"));
                 break;
         }
         
@@ -133,48 +130,31 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
         int activePackets = plugin.getRedPacketManager().getActivePacketCount();
         int pendingRefunds = plugin.getRedPacketManager().getPendingRefundCount(player.getUniqueId().toString());
         
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§e=== 红包系统信息 ===");
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7活跃红包数量: §a" + activePackets);
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7您的待退款数量: §a" + pendingRefunds);
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7插件版本: §a" + plugin.getDescription().getVersion());
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7经济系统: §a" + (plugin.getEconomyManager().isEconomyEnabled() ? "已启用" : "未启用"));
+        player.sendMessage(plugin.getConfigManager().getMessage("messages.help.info",
+                "{active}", String.valueOf(activePackets), "{refunds}", String.valueOf(pendingRefunds),
+                "{version}", plugin.getPluginMeta().getVersion(), "{economy}", plugin.getEconomy().getName()));
     }
-    
-    /**
-     * 发送帮助消息
-     */
+
     private void sendHelpMessage(Player player) {
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§e=== 红包系统帮助 ===");
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/JiuJIuHongbao open §f- 打开红包GUI");
-        player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/JiuJIuHongbao help §f- 显示帮助信息");
-        
-        if (player.hasPermission("bshongbao.admin")) {
-            player.sendMessage(plugin.getConfigManager().getPrefix() + "§c=== 管理员命令 ===");
-            player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/JiuJIuHongbao reload §f- 重载配置文件");
-            player.sendMessage(plugin.getConfigManager().getPrefix() + "§7/JiuJIuHongbao info §f- 查看系统信息");
-        }
+        var c = plugin.getConfigManager();
+        player.sendMessage(c.getMessage("messages.help.open"));
+        player.sendMessage(c.getMessage("messages.help.claim"));
+        if (player.hasPermission("bshongbao.admin")) player.sendMessage(c.getMessage("messages.help.admin"));
     }
-    
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        List<String> completions = new ArrayList<>();
-        
-        if (args.length == 1) {
-            List<String> subCommands = Arrays.asList("open", "help");
-            
-            // 添加管理员命令
-            if (sender.hasPermission("bshongbao.admin")) {
-                subCommands = Arrays.asList("open", "help", "reload", "info");
-            }
-            
-            String input = args[0].toLowerCase();
-            for (String subCommand : subCommands) {
-                if (subCommand.startsWith(input)) {
-                    completions.add(subCommand);
-                }
-            }
-        }
-        
-        return completions;
+        if (args.length != 1 || !sender.hasPermission("bshongbao.use")) return List.of();
+        boolean console = sender instanceof org.bukkit.command.ConsoleCommandSender
+                || sender instanceof org.bukkit.command.RemoteConsoleCommandSender;
+        return suggestions(args[0], sender.hasPermission("bshongbao.admin"), console);
+    }
+
+    static List<String> suggestions(String input, boolean admin, boolean console) {
+        List<String> names = console ? List.of("review") : admin
+                ? List.of("open", "help", "reload", "info") : List.of("open", "help");
+        String prefix = input.toLowerCase(java.util.Locale.ROOT);
+        return names.stream().filter(name -> name.startsWith(prefix))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
     }
 }

@@ -182,7 +182,7 @@ public class RedPacketGUI {
         creationSessions.put(playerId, session);
         
         // 提示输入金额
-        String message = plugin.getConfigManager().getMessage("messages.prompts.enter-amount");
+        String message = plugin.getConfigManager().getMessage("messages.prompts.enter-amount", "{type}", type.getDisplayName());
         String cancelHint = plugin.getConfigManager().getRawMessage("messages.prompts.cancel-hint");
         
         player.sendMessage(message);
@@ -205,9 +205,9 @@ public class RedPacketGUI {
         }
         
         // 检查是否取消
-        if ("cancel".equalsIgnoreCase(message.trim())) {
+        if ("cancel".equalsIgnoreCase(message.trim()) || "取消".equals(message.trim())) {
             creationSessions.remove(playerId);
-            player.sendMessage("§e已取消红包创建。");
+            player.sendMessage(plugin.getConfigManager().getMessage("messages.success.cancelled"));
             return true;
         }
         
@@ -250,7 +250,7 @@ public class RedPacketGUI {
         session.setStep(RedPacketCreationSession.Step.WAITING_FOR_COUNT);
         
         // 提示输入份数
-        String promptMsg = plugin.getConfigManager().getMessage("messages.prompts.enter-count");
+        String promptMsg = plugin.getConfigManager().getMessage("messages.prompts.enter-count", "{amount}", amount.toPlainString());
         String cancelHint = plugin.getConfigManager().getRawMessage("messages.prompts.cancel-hint");
         
         player.sendMessage(promptMsg);

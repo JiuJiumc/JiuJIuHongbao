@@ -47,13 +47,13 @@ public final class RedPacketManager {
                 amount, count, config.getExpirationMinutes(), digits < 0 ? 2 : Math.min(2, digits),
                 config.getMinSingleAmount());
         } catch (ArithmeticException | IllegalArgumentException e) {
-            player.sendMessage("§c请检查金额精度、份数和每份最低金额。");
+            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.split"));
             return;
         }
         String owner = packet.getSenderId();
         Tx tx = new Tx(Kind.SEND, packet.getId(), owner, owner, amount.movePointRight(2).longValueExact());
         if (!submit(new Operation(tx, packet)))
-            player.sendMessage("§e交易处理中或红包已达上限，请稍后再试。");
+            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.busy"));
     }
 
     public RedPacket getRedPacket(String id) { return active.get(id); }
@@ -66,7 +66,7 @@ public final class RedPacketManager {
         var tx = new Tx(Kind.CLAIM, packet.getId(), packet.getSenderId(), actor, amount.movePointRight(2).longValueExact());
         if (!submit(new Operation(tx, packet))) {
             packet.settle(actor, false);
-            player.sendMessage("§e交易处理中，请稍后再试。");
+            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.wait"));
         }
     }
 
@@ -180,7 +180,7 @@ public final class RedPacketManager {
                 SchedulerCompat.runGlobal(plugin, () -> plugin.getChatManager().broadcastRedPacket(op.packet));
             dispatch(t.actor(), p -> {
                 if (!paid) {
-                    if (t.kind() != Kind.REFUND) p.sendMessage("§c交易未完成，请检查余额或稍后重试。");
+                    if (t.kind() != Kind.REFUND) p.sendMessage(plugin.getConfigManager().getMessage("messages.errors.failed"));
                     return;
                 }
                 switch (t.kind()) {
@@ -251,9 +251,14 @@ public final class RedPacketManager {
                 log.accept("用法 hongbao review <页码>，有效范围 1–" + pages);
                 return;
             }
-            log.accept("Pending review: " + count + ", refunds: " + queued + ", paused: " + broken
+            log.accept("啾啾红包 · 待核账 " + count + " 笔，待退款 " + queued + " 笔，状态 " + (broken ? "暂停" : review.size() >= 10000 ? "已达核账上限" : "运行中")
                     + " | " + page + "/" + pages + " | hongbao review <页码>");
-            rows.forEach(t -> log.accept(t.toString()));
+            rows.forEach(t -> log.accept("交易 " + t.id() + " · " + switch (t.kind()) {
+                case SEND -> "发包扣款";
+                case CLAIM -> "领取入账";
+                case REFUND -> "退款入账";
+            } + " " + t.amount().toPlainString() + " 金币 · 账户 " + t.actor()
+                + " · 发件人 " + t.owner() + " · 红包 " + t.packet()));
             return;
         }
         resolve(args, log);
@@ -262,7 +267,7 @@ public final class RedPacketManager {
     private synchronized void resolve(String[] args, Consumer<String> log) {
         if (stopping || broken || args.length != 3 || !Set.of("applied", "failed").contains(args[2])
                 ||  io.getQueue().size() >= 400) {
-            log.accept("Check transaction ID and applied/failed. No action taken.");
+            log.accept("未执行操作。核实流水后使用 hongbao review <交易ID> applied 或 failed。");
             return;
         }
         Tx t = review.get(args[1]);
@@ -278,7 +283,7 @@ public final class RedPacketManager {
                 plugin.getLogger().info("Reviewed " + t + " applied=" + applied);
             } catch (Exception e) { fail(t, e); }
         });
-        log.accept("Queued " + t.id());
+        log.accept("核账已排队，请稍后刷新列表。交易 " + t.id());
     }
 
     public void processAllRefunds() {

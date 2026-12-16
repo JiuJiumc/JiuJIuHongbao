@@ -14,9 +14,9 @@ public class ChatManager {
     public void broadcastRedPacket(RedPacket packet) {
         var text = LegacyComponentSerializer.legacySection();
         String msg = plugin.getConfigManager().getMessage("messages.chat.packet-sent",
-            "{player}", packet.getSenderName(), "{type}", packet.getType().getDisplayName());
+            "{player}", packet.getSenderName(), "{amount}", packet.getTotalAmount().toPlainString(), "{count}", String.valueOf(packet.getTotalCount()), "{type}", packet.getType().getDisplayName());
         plugin.getServer().sendMessage(text.deserialize(msg)
-            .hoverEvent(text.deserialize("§6" + packet.getTotalAmount() + " §f/ " + packet.getTotalCount() + " 份"))
+            .hoverEvent(text.deserialize(plugin.getConfigManager().getRawMessage("messages.chat.hover").replace("{player}", packet.getSenderName()).replace("{type}", packet.getType().getDisplayName())))
             .clickEvent(ClickEvent.runCommand("/jiujiuhongbao_claim " + packet.getId())));
     }
 
@@ -30,7 +30,7 @@ public class ChatManager {
             return true;
         }
         if (uuid.equals(packet.getSenderId())) {
-            player.sendMessage("§e不能领取自己的红包。");
+            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.self"));
             return true;
         }
         BigDecimal amount = packet.claim(uuid);
@@ -45,7 +45,7 @@ public class ChatManager {
 
     public void claimed(Player player, RedPacket packet, BigDecimal amount) {
         var config = plugin.getConfigManager();
-        player.sendMessage(config.getMessage("messages.success.packet-claimed", "{amount}", amount.toPlainString()));
+        player.sendMessage(config.getMessage("messages.success.packet-claimed", "{sender}", packet.getSenderName(), "{amount}", amount.toPlainString()));
         if (config.broadcastClaims())
             plugin.getServer().sendMessage(LegacyComponentSerializer.legacySection().deserialize(
                 config.getMessage("messages.chat.packet-claimed", "{claimer}", player.getName(),

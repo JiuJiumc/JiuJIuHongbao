@@ -111,7 +111,7 @@ public class EconomyManager {
             }
         } catch (Exception e) {
             plugin.getLogger().severe("RECONCILE withdrawal " + player.getUniqueId() + " amount=" + amount + " " + e);
-            player.sendMessage("§c交易结果未知，请联系管理员核账。");
+            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.unknown"));
             throw new IllegalStateException("Vault transaction outcome unknown", e);
         }
     }
@@ -142,7 +142,7 @@ public class EconomyManager {
             }
         } catch (Exception e) {
             plugin.getLogger().severe("RECONCILE deposit " + player.getUniqueId() + " amount=" + amount + " " + e);
-            player.sendMessage("§c交易结果未知，请联系管理员核账。");
+            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.unknown"));
             throw new IllegalStateException("Vault transaction outcome unknown", e);
         }
     }

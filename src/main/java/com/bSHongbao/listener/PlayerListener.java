@@ -64,7 +64,7 @@ public class PlayerListener implements Listener {
             if (gui.getCreationSession(id) != session || step != session.getStep()) return;
             if (session.isExpired()) {
                 gui.removeCreationSession(id);
-                player.sendMessage("§e输入超时，请重新开始。");
+                player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.timeout"));
             } else gui.handleChatInput(player, message);
         }, null);
     }
