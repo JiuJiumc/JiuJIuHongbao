@@ -14,8 +14,8 @@ import java.util.function.Consumer;
 public final class RedPacketManager {
     private final JiuJIuHongbao plugin;
     private final Map<String, RedPacket> active = new ConcurrentHashMap<>();
-    private final Map<String, Tx> refunds = new ConcurrentHashMap<>();
-    private final Map<String, Tx> review = new ConcurrentHashMap<>();
+    private final LinkedHashMap<String, Tx> refunds = new LinkedHashMap<>();
+    private final Map<String, Tx> review = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Set<String> busy = ConcurrentHashMap.newKeySet();
     private final Ledger ledger;
     private final ThreadPoolExecutor io = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
@@ -58,7 +58,7 @@ public final class RedPacketManager {
 
     public RedPacket getRedPacket(String id) { return active.get(id); }
     public int getActivePacketCount() { return active.size(); }
-    public int getPendingRefundCount(String id) {
+    public synchronized int getPendingRefundCount(String id) {
         return (int) refunds.values().stream().filter(t -> t.owner().equals(id)).count();
     }
 
@@ -78,6 +78,8 @@ public final class RedPacketManager {
                 || active.size() + refunds.size() + creating >= 10000)) return false;
         if (t.kind() == Kind.REFUND && refunds.get(t.packet()) != t) return false;
         if (!busy.add(t.actor())) return false;
+        // Only rotate accepted work. A failed payout keeps its place at the tail.
+        if (t.kind() == Kind.REFUND) refunds.putLast(t.packet(), t);
         if (t.kind() == Kind.SEND) creating++;
         io.execute(() -> prepare(op));
         return true;
@@ -160,7 +162,7 @@ public final class RedPacketManager {
                     if (op.packet.isFullyClaimed()) active.remove(t.packet(), op.packet);
                 }
                 case REFUND -> {
-                    if (!Boolean.FALSE.equals(paid)) refunds.remove(t.packet(), t);
+                    synchronized (this) { if (!Boolean.FALSE.equals(paid)) refunds.remove(t.packet(), t); }
                 }
             }
         } catch (Exception e) {
@@ -201,41 +203,77 @@ public final class RedPacketManager {
         active.values().forEach(p -> {
             if (p.isExpired() && p.closeIfIdle()) {
                 long rest = p.getRemainingAmount().movePointRight(2).longValueExact();
-                if (rest > 0) refunds.put(p.getId(), new Tx(Kind.REFUND, p.getId(), p.getSenderId(), p.getSenderId(), rest));
+                if (rest > 0) enqueue(new Tx(Kind.REFUND, p.getId(), p.getSenderId(), p.getSenderId(), rest));
                 active.remove(p.getId(), p);
             }
         });
-        for (Tx t : refunds.values()) {
+        for (Tx t : heads()) {
             if (!busy.contains(t.actor()) && Bukkit.getPlayer(UUID.fromString(t.actor())) != null)
                 submit(new Operation(t, null));
         }
     }
 
-    public void processRefund(Player player) {
-        String id = player.getUniqueId().toString();
-        for (Tx t : refunds.values())
-            if (t.actor().equals(id) && submit(new Operation(t, null))) return;
+    private synchronized void enqueue(Tx t) {
+        refunds.put(t.packet(), t);
     }
 
-    public synchronized void reconcile(String[] args, Consumer<String> log) {
-        if (args.length == 1) {
-            log.accept("Pending review: " + review.size() + ", refunds: " + refunds.size() + ", paused: " + broken);
-            review.values().stream().limit(50).forEach(t -> log.accept(t.toString()));
+    private synchronized Collection<Tx> heads() {
+        var first = new LinkedHashMap<String, Tx>();
+        for (Tx t : refunds.values()) first.putIfAbsent(t.actor(), t);
+        return first.values();
+    }
+
+    public void processRefund(Player player) {
+        String id = player.getUniqueId().toString();
+        Tx first;
+        synchronized (this) {
+            first = refunds.values().stream().filter(t -> t.actor().equals(id)).findFirst().orElse(null);
+        }
+        if (first != null) submit(new Operation(first, null));
+    }
+
+    public void reconcile(String[] args, Consumer<String> log) {
+        if (args.length <= 2) {
+            int page;
+            try { page = args.length == 2 ? Integer.parseInt(args[1]) : 1; }
+            catch (NumberFormatException e) { page = 0; }
+            int size = 10;
+            int count, pages, queued;
+            List<Tx> rows;
+            synchronized (this) { queued = refunds.size(); }
+            synchronized (review) {
+                count = review.size();
+                pages = Math.max(1, (count + size - 1) / size);
+                rows = page < 1 || page > pages ? null :
+                        review.values().stream().skip((long)(page - 1) * size).limit(size).toList();
+            }
+            if (rows == null) {
+                log.accept("用法 hongbao review <页码>，有效范围 1–" + pages);
+                return;
+            }
+            log.accept("Pending review: " + count + ", refunds: " + queued + ", paused: " + broken
+                    + " | " + page + "/" + pages + " | hongbao review <页码>");
+            rows.forEach(t -> log.accept(t.toString()));
             return;
         }
+        resolve(args, log);
+    }
+
+    private synchronized void resolve(String[] args, Consumer<String> log) {
         if (stopping || broken || args.length != 3 || !Set.of("applied", "failed").contains(args[2])
-                || !review.containsKey(args[1]) || io.getQueue().size() >= 400) {
+                ||  io.getQueue().size() >= 400) {
             log.accept("Check transaction ID and applied/failed. No action taken.");
             return;
         }
         Tx t = review.get(args[1]);
+        if (t == null) { log.accept("未找到该笔待核账交易。"); return; }
         boolean applied = args[2].equals("applied");
         io.execute(() -> {
             if (!review.containsKey(t.id()) || broken) return;
             try {
                 ledger.finish(t, applied, true);
                 if ((t.kind() == Kind.SEND) == applied)
-                    refunds.put(t.id(), new Tx(Kind.REFUND, t.id(), t.owner(), t.owner(), t.cents()));
+                    enqueue(new Tx(Kind.REFUND, t.id(), t.owner(), t.owner(), t.cents()));
                 review.remove(t.id());
                 plugin.getLogger().info("Reviewed " + t + " applied=" + applied);
             } catch (Exception e) { fail(t, e); }
