@@ -15,7 +15,7 @@ public class ChatManager {
         var text = LegacyComponentSerializer.legacySection();
         String msg = plugin.getConfigManager().getMessage("messages.chat.packet-sent",
             "{player}", packet.getSenderName(), "{amount}", packet.getTotalAmount().toPlainString(), "{count}", String.valueOf(packet.getTotalCount()), "{type}", packet.getType().getDisplayName());
-        plugin.getServer().sendMessage(text.deserialize(msg)
+        plugin.getServer().sendMessage(plugin.getConfigManager().render(msg)
             .hoverEvent(text.deserialize(plugin.getConfigManager().getRawMessage("messages.chat.hover").replace("{player}", packet.getSenderName()).replace("{type}", packet.getType().getDisplayName())))
             .clickEvent(ClickEvent.runCommand("/jiujiuhongbao_claim " + packet.getId())));
     }
@@ -26,17 +26,17 @@ public class ChatManager {
         var packet = manager.getRedPacket(id);
         String uuid = player.getUniqueId().toString();
         if (packet == null || packet.isExpired()) {
-            player.sendMessage(config.getMessage("messages.errors.packet-not-found"));
+            player.sendMessage(plugin.getConfigManager().render(config.getMessage("messages.errors.packet-not-found")));
             return true;
         }
         if (uuid.equals(packet.getSenderId())) {
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.self"));
+            player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.self")));
             return true;
         }
         BigDecimal amount = packet.claim(uuid);
         if (amount == null) {
-            player.sendMessage(config.getMessage(packet.getRemainingCount() == 0 ?
-                "messages.errors.packet-not-found" : "messages.errors.already-claimed"));
+            player.sendMessage(plugin.getConfigManager().render(config.getMessage(packet.getRemainingCount() == 0 ?
+                "messages.errors.packet-not-found" : "messages.errors.already-claimed")));
             return true;
         }
         manager.claim(player, packet, uuid, amount);
@@ -45,16 +45,16 @@ public class ChatManager {
 
     public void claimed(Player player, RedPacket packet, BigDecimal amount) {
         var config = plugin.getConfigManager();
-        player.sendMessage(config.getMessage("messages.success.packet-claimed", "{sender}", packet.getSenderName(), "{amount}", amount.toPlainString()));
+        player.sendMessage(plugin.getConfigManager().render(config.getMessage("messages.success.packet-claimed", "{sender}", packet.getSenderName(), "{amount}", amount.toPlainString())));
         if (config.broadcastClaims())
-            plugin.getServer().sendMessage(LegacyComponentSerializer.legacySection().deserialize(
+            plugin.getServer().sendMessage(config.render(
                 config.getMessage("messages.chat.packet-claimed", "{claimer}", player.getName(),
                     "{sender}", packet.getSenderName(), "{type}", packet.getType().getDisplayName(),
                     "{amount}", amount.toPlainString())));
     }
 
     public void sendExpirationNotice(Player player, BigDecimal refund) {
-        player.sendMessage(plugin.getConfigManager().getMessage("messages.chat.packet-expired",
-            "{amount}", refund.toPlainString()));
+        player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.chat.packet-expired",
+            "{amount}", refund.toPlainString())));
     }
 }

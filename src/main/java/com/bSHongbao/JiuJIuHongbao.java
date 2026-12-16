@@ -24,6 +24,35 @@ public final class JiuJIuHongbao extends JavaPlugin {
     
     // Vault Economy
     private Economy economy;
+    private AutoCloseable bridge;
+    private volatile boolean unloading;
+    private final java.util.Set<java.util.UUID> viewers = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public synchronized boolean opening(java.util.UUID id) {
+        if (unloading) return false;
+        viewers.add(id);
+        return true;
+    }
+    public void closed(java.util.UUID id) { viewers.remove(id); }
+    public boolean unloading() { return unloading; }
+
+    private synchronized boolean canUnload() {
+        if (unloading) return true;
+        redPacketGUI.expireSessions();
+        if (!viewers.isEmpty() || redPacketGUI.hasSessions() || !redPacketManager.pauseIfIdle()) {
+            getLogger().warning("请先关闭红包界面、取消输入，等红包领完或过期且交易结束后再重载。");
+            return false;
+        }
+        unloading = true;
+        return true;
+    }
+
+    private void installBridge() {
+        var hook = new PlugManBridge(this, this::canUnload);
+        hook.install();
+        bridge = hook;
+        getLogger().info("PlugManX 3.2.1 安全卸载检查已注册");
+    }
 
     @Override
     public void onEnable() {
@@ -69,6 +98,7 @@ public final class JiuJIuHongbao extends JavaPlugin {
         // 启动定时任务
         redPacketTask = new RedPacketTask(this);
         redPacketTask.start();
+        if (getServer().getPluginManager().isPluginEnabled("PlugManX")) installBridge();
         
         getLogger().info("JiuJIuHongbao 插件已启用！版本: " + getDescription().getVersion());
         
@@ -79,6 +109,15 @@ public final class JiuJIuHongbao extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        unloading = true;
+        if (bridge != null) {
+            try { bridge.close(); } catch (Exception e) { getLogger().warning(e.toString()); }
+            bridge = null;
+        }
+        viewers.clear();
+        org.bukkit.event.HandlerList.unregisterAll(this);
+        getServer().getAsyncScheduler().cancelTasks(this);
+        getServer().getGlobalRegionScheduler().cancelTasks(this);
         // 停止定时任务
         if (redPacketTask != null) {
             redPacketTask.stop();

@@ -167,14 +167,14 @@ public class EconomyManager {
      */
     public String getCurrencyNameSingular() {
         if (!isEconomyEnabled()) {
-            return "金币";
+            return "J点";
         }
         
         try {
             String name = economy.currencyNameSingular();
-            return name != null && !name.isEmpty() ? name : "金币";
+            return name != null && !name.isEmpty() ? name : "J点";
         } catch (Exception e) {
-            return "金币";
+            return "J点";
         }
     }
     
@@ -183,14 +183,14 @@ public class EconomyManager {
      */
     public String getCurrencyNamePlural() {
         if (!isEconomyEnabled()) {
-            return "金币";
+            return "J点";
         }
         
         try {
             String name = economy.currencyNamePlural();
-            return name != null && !name.isEmpty() ? name : "金币";
+            return name != null && !name.isEmpty() ? name : "J点";
         } catch (Exception e) {
-            return "金币";
+            return "J点";
         }
     }
     

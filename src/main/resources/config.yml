@@ -29,6 +29,8 @@ database:
     path: "data/redpackets.yml"
 
 # 聊天提示使用 & 颜色代码。保留花括号里的变量，金额和份数从上方设置读取。
+# 使用商城已有的 J 点硬币。未安装对应资源包时设为 false，显示 J点。
+coin-icon: true
 messages:
   prefix: "&6啾啾红包 &8› &f"
   gui:
@@ -40,17 +42,17 @@ messages:
     info: "&7待领取 &e{active} &7个  &8·  &7你的待退款 &e{refunds} &7笔  &8·  &7版本 &f{version}  &8·  &7经济 &f{economy}"
     console: "&7请在游戏内输入 &e/hongbao&7。控制台核账请用 &ehongbao review&7。"
   chat:
-    packet-sent: "&e{player} &f发了一个 &c{type} &8· &6{amount} &7金币 / &e{count} &7份  &a[拆红包]"
+    packet-sent: "&e{player} &f发了一个 &c{type} &8· &6{amount} &7{coin} / &e{count} &7份  &a[拆红包]"
     hover: "&e点击领取 &f{player} &e的{type}。每人限领一份。"
-    packet-claimed: "&e{claimer} &f拆开了 &e{sender} &f的{type}，获得 &6{amount} &f金币。"
-    packet-expired: "&7未领取的 &6{amount} &7金币已退回你的账户。"
+    packet-claimed: "&e{claimer} &f拆开了 &e{sender} &f的{type}，获得 &6{amount} &f{coin}。"
+    packet-expired: "&7未领取的 &6{amount} &7{coin}已退回你的账户。"
   errors:
     no-permission: "&c你还没有使用此命令的权限。"
     economy: "&c暂时无法连接经济系统，请稍后再试。"
     insufficient-funds: "&c余额不足。&7请重新输入金额，或输入 &e取消&7。"
     invalid-amount: "&7请输入大于 0 的金额，最多两位小数，例如 &e{min}&7。"
     invalid-count: "&7份数需要是 &e1～{max} &7之间的整数，请重新输入。"
-    amount-too-low: "&7红包至少需要 &6{min} &7金币，请重新输入。"
+    amount-too-low: "&7红包至少需要 &6{min} &7{coin}，请重新输入。"
     count-too-high: "&7一个红包最多分 &e{max} &7份，请重新输入。"
     already-claimed: "&7你已经领过这个红包啦，每人限领一份。"
     packet-not-found: "&7这个红包已领完或已过期。"
@@ -64,13 +66,13 @@ messages:
     failed: "&c交易未完成。&7请检查余额和权限，稍后再试。"
     command: "&7没有这个用法。输入 &e/hongbao help &7查看帮助。"
   success:
-    packet-created: "&a红包已发出 &8· &6{amount} &7金币，共 &e{count} &7份。"
-    packet-claimed: "&a你拆到了 &e{sender} &a的红包，&6{amount} &a金币已到账！"
+    packet-created: "&a红包已发出 &8· &6{amount} &7{coin}，共 &e{count} &7份。"
+    packet-claimed: "&a你拆到了 &e{sender} &a的红包，&6{amount} &a{coin}已到账！"
     reload-success: "&a红包配置已更新。"
     cancelled: "&7已取消发红包，未扣款。"
   prompts:
-    enter-amount: "&e1/2 &8· &f请输入{type}总金额，最低 &6{min} &f金币。"
-    enter-count: "&e2/2 &8· &6{amount} &f金币分成几份？请输入 &e1～{max} &f的整数。"
+    enter-amount: "&e1/2 &8· &f请输入{type}总金额，最低 &6{min} &f{coin}。"
+    enter-count: "&e2/2 &8· &6{amount} &f{coin}分成几份？请输入 &e1～{max} &f的整数。"
     cancel-hint: "&8» &7输入 &e取消 &7或 &ecancel &7退出。"
 
 # 物品设置 Item Settings

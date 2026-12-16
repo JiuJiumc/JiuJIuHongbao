@@ -8,7 +8,7 @@ folia-supported: true
 author: sigmoid
 description: 'A red packet plugin for Minecraft servers'
 depend: [Vault]
-softdepend: [FXVault]
+softdepend: [FXVault, PlugManX]
 
 commands:
   hongbao:

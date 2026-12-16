@@ -36,6 +36,8 @@ public class RedPacketGUI {
         public boolean clicked;
     }
 
+    public boolean hasSessions() { return !creationSessions.isEmpty(); }
+
     public void expireSessions() {
         creationSessions.values().removeIf(RedPacketCreationSession::isExpired);
     }
@@ -59,7 +61,14 @@ public class RedPacketGUI {
         int luckySlot = plugin.getConfigManager().getItemSlot("items.lucky-packet.slot");
         inventory.setItem(luckySlot, luckyPacket);
         
-        player.openInventory(inventory);
+        if (!plugin.opening(player.getUniqueId())) return;
+        try {
+            player.openInventory(inventory);
+        } finally {
+            if (player.getOpenInventory().getTopInventory().getHolder() instanceof Menu)
+                plugin.opening(player.getUniqueId());
+            else plugin.closed(player.getUniqueId());
+        }
         
         if (plugin.getConfigManager().isDebugEnabled()) {
             plugin.getLogger().info("Opened red packet GUI for player: " + player.getName());
@@ -185,8 +194,8 @@ public class RedPacketGUI {
         String message = plugin.getConfigManager().getMessage("messages.prompts.enter-amount", "{type}", type.getDisplayName());
         String cancelHint = plugin.getConfigManager().getRawMessage("messages.prompts.cancel-hint");
         
-        player.sendMessage(message);
-        player.sendMessage(cancelHint);
+        player.sendMessage(plugin.getConfigManager().render(message));
+        player.sendMessage(plugin.getConfigManager().render(cancelHint));
         
         if (plugin.getConfigManager().isDebugEnabled()) {
             plugin.getLogger().info("Started " + type.name() + " red packet creation for player: " + player.getName());
@@ -207,7 +216,7 @@ public class RedPacketGUI {
         // 检查是否取消
         if ("cancel".equalsIgnoreCase(message.trim()) || "取消".equals(message.trim())) {
             creationSessions.remove(playerId);
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.success.cancelled"));
+            player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.success.cancelled")));
             return true;
         }
         
@@ -227,7 +236,7 @@ public class RedPacketGUI {
         java.math.BigDecimal amount = plugin.getEconomyManager().parseAmount(message.trim());
         
         if (amount == null) {
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.invalid-amount"));
+            player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.invalid-amount")));
             return true;
         }
         
@@ -235,14 +244,14 @@ public class RedPacketGUI {
         java.math.BigDecimal minAmount = plugin.getConfigManager().getMinTotalAmount();
         if (amount.compareTo(minAmount) < 0) {
             String errorMsg = plugin.getConfigManager().getMessage("messages.errors.amount-too-low", "{min}", minAmount.toString());
-            player.sendMessage(errorMsg);
+            player.sendMessage(plugin.getConfigManager().render(errorMsg));
             return true;
         }
         
         // 检查余额
         if (!plugin.getEconomyManager().hasEnough(player, amount)) {
             String errorMsg = plugin.getConfigManager().getMessage("messages.errors.insufficient-funds", "{amount}", amount.toString());
-            player.sendMessage(errorMsg);
+            player.sendMessage(plugin.getConfigManager().render(errorMsg));
             return true;
         }
         
@@ -253,8 +262,8 @@ public class RedPacketGUI {
         String promptMsg = plugin.getConfigManager().getMessage("messages.prompts.enter-count", "{amount}", amount.toPlainString());
         String cancelHint = plugin.getConfigManager().getRawMessage("messages.prompts.cancel-hint");
         
-        player.sendMessage(promptMsg);
-        player.sendMessage(cancelHint);
+        player.sendMessage(plugin.getConfigManager().render(promptMsg));
+        player.sendMessage(plugin.getConfigManager().render(cancelHint));
         
         return true;
     }
@@ -266,7 +275,7 @@ public class RedPacketGUI {
         Integer count = plugin.getEconomyManager().parseCount(message.trim());
         
         if (count == null) {
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.invalid-count"));
+            player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.invalid-count")));
             return true;
         }
         
@@ -274,13 +283,15 @@ public class RedPacketGUI {
         int maxCount = plugin.getConfigManager().getMaxPacketCount();
         if (count > maxCount) {
             String errorMsg = plugin.getConfigManager().getMessage("messages.errors.count-too-high", "{max}", String.valueOf(maxCount));
-            player.sendMessage(errorMsg);
+            player.sendMessage(plugin.getConfigManager().render(errorMsg));
             return true;
         }
         
         // 完成红包创建
-        if (creationSessions.remove(player.getUniqueId(), session))
-            completeRedPacketCreation(player, session, count);
+        try {
+            if (creationSessions.get(player.getUniqueId()) == session)
+                completeRedPacketCreation(player, session, count);
+        } finally { creationSessions.remove(player.getUniqueId(), session); }
         
         return true;
     }

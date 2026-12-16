@@ -76,7 +76,14 @@ public class PlayerListener implements Listener {
     }
 
     @EventHandler
+    public void close(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (event.getInventory().getHolder() instanceof com.bSHongbao.gui.RedPacketGUI.Menu)
+            plugin.closed(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
     public void quit(PlayerQuitEvent event) {
+        plugin.closed(event.getPlayer().getUniqueId());
         plugin.getRedPacketGUI().removeCreationSession(event.getPlayer().getUniqueId());
     }
 }

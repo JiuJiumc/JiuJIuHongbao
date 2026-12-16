@@ -13,6 +13,10 @@ import java.math.BigDecimal;
 public class ConfigManager {
     private final JiuJIuHongbao plugin;
     private volatile FileConfiguration config;
+    public net.kyori.adventure.text.Component render(String message) {
+        return com.bSHongbao.Coin.render(message.replace("金币", "{coin}"), config.getBoolean("coin-icon", true));
+    }
+
     public boolean broadcastClaims() { return config.getBoolean("redpacket.broadcast-claims", false); }
     public int capacity() { return Math.clamp(config.getInt("redpacket.capacity", 512), 1, 1024); }
     

@@ -47,13 +47,13 @@ public final class RedPacketManager {
                 amount, count, config.getExpirationMinutes(), digits < 0 ? 2 : Math.min(2, digits),
                 config.getMinSingleAmount());
         } catch (ArithmeticException | IllegalArgumentException e) {
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.split"));
+            player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.split")));
             return;
         }
         String owner = packet.getSenderId();
         Tx tx = new Tx(Kind.SEND, packet.getId(), owner, owner, amount.movePointRight(2).longValueExact());
         if (!submit(new Operation(tx, packet)))
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.busy"));
+            player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.busy")));
     }
 
     public RedPacket getRedPacket(String id) { return active.get(id); }
@@ -66,7 +66,7 @@ public final class RedPacketManager {
         var tx = new Tx(Kind.CLAIM, packet.getId(), packet.getSenderId(), actor, amount.movePointRight(2).longValueExact());
         if (!submit(new Operation(tx, packet))) {
             packet.settle(actor, false);
-            player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.wait"));
+            player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.wait")));
         }
     }
 
@@ -180,12 +180,12 @@ public final class RedPacketManager {
                 SchedulerCompat.runGlobal(plugin, () -> plugin.getChatManager().broadcastRedPacket(op.packet));
             dispatch(t.actor(), p -> {
                 if (!paid) {
-                    if (t.kind() != Kind.REFUND) p.sendMessage(plugin.getConfigManager().getMessage("messages.errors.failed"));
+                    if (t.kind() != Kind.REFUND) p.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.failed")));
                     return;
                 }
                 switch (t.kind()) {
-                    case SEND -> p.sendMessage(plugin.getConfigManager().getMessage("messages.success.packet-created",
-                            "{amount}", t.amount().toPlainString(), "{count}", String.valueOf(op.packet.getTotalCount())));
+                    case SEND -> p.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.success.packet-created",
+                            "{amount}", t.amount().toPlainString(), "{count}", String.valueOf(op.packet.getTotalCount()))));
                     case CLAIM -> plugin.getChatManager().claimed(p, op.packet, t.amount());
                     case REFUND -> plugin.getChatManager().sendExpirationNotice(p, t.amount());
                 }
@@ -257,7 +257,7 @@ public final class RedPacketManager {
                 case SEND -> "发包扣款";
                 case CLAIM -> "领取入账";
                 case REFUND -> "退款入账";
-            } + " " + t.amount().toPlainString() + " 金币 · 账户 " + t.actor()
+            } + " " + t.amount().toPlainString() + " J点 · 账户 " + t.actor()
                 + " · 发件人 " + t.owner() + " · 红包 " + t.packet()));
             return;
         }
@@ -284,6 +284,13 @@ public final class RedPacketManager {
             } catch (Exception e) { fail(t, e); }
         });
         log.accept("核账已排队，请稍后刷新列表。交易 " + t.id());
+    }
+
+    public synchronized boolean pauseIfIdle() {
+        if (!busy.isEmpty() || !active.isEmpty() || running != 0 || creating != 0
+                || !waiting.isEmpty() || !io.getQueue().isEmpty() || io.getActiveCount() != 0) return false;
+        stopping = true;
+        return true;
     }
 
     public void processAllRefunds() {
