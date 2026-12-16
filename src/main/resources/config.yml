@@ -8,7 +8,7 @@ redpacket:
   # 是否向全服播报每次领取，大服建议关闭
   broadcast-claims: false
   # 最低红包总金额 Minimum total amount
-  min-total-amount: 1000.00
+  min-total-amount: 10.00
   
   # 最大红包份数 Maximum packet count
   max-packet-count: 50

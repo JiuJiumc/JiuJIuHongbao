@@ -30,6 +30,20 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
             plugin.getRedPacketManager().reconcile(args, sender::sendMessage);
             return true;
         }
+        if ((sender instanceof org.bukkit.command.ConsoleCommandSender ||
+                sender instanceof org.bukkit.command.RemoteConsoleCommandSender)
+                && args.length > 0 && args[0].equalsIgnoreCase("system")) {
+            Player target = args.length == 2 ? org.bukkit.Bukkit.getPlayerExact(args[1]) : null;
+            if (target == null) {
+                sender.sendMessage("请使用 hongbao system <在线玩家名>");
+                return true;
+            }
+            com.bSHongbao.util.SchedulerCompat.runEntityTask(plugin, target,
+                    () -> plugin.getRedPacketManager().gift(target),
+                    () -> plugin.getLogger().warning("玩家已离线，系统红包未发放。"));
+            sender.sendMessage("系统红包已排队，请查看日志。");
+            return true;
+        }
         // 检查是否为玩家
         if (!(sender instanceof Player)) {
             sender.sendMessage(plugin.getConfigManager().getMessage("messages.help.console"));

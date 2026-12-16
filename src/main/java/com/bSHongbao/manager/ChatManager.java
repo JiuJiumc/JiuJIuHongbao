@@ -12,12 +12,16 @@ public class ChatManager {
     public ChatManager(JiuJIuHongbao plugin) { this.plugin = plugin; }
 
     public void broadcastRedPacket(RedPacket packet) {
+        plugin.getServer().sendMessage(announcement(packet));
+    }
+
+    public net.kyori.adventure.text.Component announcement(RedPacket packet) {
         var text = LegacyComponentSerializer.legacySection();
         String msg = plugin.getConfigManager().getMessage("messages.chat.packet-sent",
             "{player}", packet.getSenderName(), "{amount}", packet.getTotalAmount().toPlainString(), "{count}", String.valueOf(packet.getTotalCount()), "{type}", packet.getType().getDisplayName());
-        plugin.getServer().sendMessage(plugin.getConfigManager().render(msg)
+        return plugin.getConfigManager().render(msg)
             .hoverEvent(text.deserialize(plugin.getConfigManager().getRawMessage("messages.chat.hover").replace("{player}", packet.getSenderName()).replace("{type}", packet.getType().getDisplayName())))
-            .clickEvent(ClickEvent.runCommand("/jiujiuhongbao_claim " + packet.getId())));
+            .clickEvent(ClickEvent.runCommand("/jiujiuhongbao_claim " + packet.getId()));
     }
 
     public boolean handleClaimCommand(Player player, String id) {
@@ -25,7 +29,8 @@ public class ChatManager {
         var manager = plugin.getRedPacketManager();
         var packet = manager.getRedPacket(id);
         String uuid = player.getUniqueId().toString();
-        if (packet == null || packet.isExpired()) {
+        if (packet == null || packet.isExpired()
+                || (packet.getSenderId().startsWith("system:") && !packet.getSenderId().equals("system:" + uuid))) {
             player.sendMessage(plugin.getConfigManager().render(config.getMessage("messages.errors.packet-not-found")));
             return true;
         }

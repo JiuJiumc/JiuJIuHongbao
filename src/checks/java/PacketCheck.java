@@ -6,6 +6,12 @@ import java.util.*;
 public class PacketCheck {
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     public static void main(String[] args) throws Exception {
+        var gift = new RedPacket("system:target", "system", RedPacket.RedPacketType.NORMAL,
+                BigDecimal.TEN, 1, 5, 0, BigDecimal.ONE);
+        check(gift.claim("other") == null);
+        check(gift.claim("target").compareTo(BigDecimal.TEN) == 0);
+        gift.settle("target", true);
+        check(gift.claim("target") == null && gift.isFullyClaimed());
         var min = new BigDecimal("0.01");
         var total = new BigDecimal("1000.01");
         for (int i = 0; i < 20000; i++) {

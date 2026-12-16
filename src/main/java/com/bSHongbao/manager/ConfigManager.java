@@ -57,7 +57,7 @@ public class ConfigManager {
      * 获取最小红包总金额
      */
     public BigDecimal getMinTotalAmount() {
-        double amount = config.getDouble("redpacket.min-total-amount", 1000.0);
+        double amount = config.getDouble("redpacket.min-total-amount", 10.0);
         return BigDecimal.valueOf(amount);
     }
     

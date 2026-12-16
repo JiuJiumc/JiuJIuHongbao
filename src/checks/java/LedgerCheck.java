@@ -10,6 +10,12 @@ public class LedgerCheck {
         String owner = UUID.randomUUID().toString();
         Files.writeString(dir.resolve("refunds.txt"), owner + " 1000.00");
         try (var l = new Ledger(dir)) {
+            for (boolean paid : new boolean[]{true, false}) {
+                Tx gift = new Tx(Kind.CLAIM, UUID.randomUUID().toString(), "system:" + owner, owner, 1000);
+                l.reserve(gift);
+                l.finish(gift, paid, false);
+                check(l.pending().isEmpty() && l.balances().size() == 1);
+            }
             var refund = l.balances().getFirst();
             l.reserve(refund);
             l.finish(refund, false, false);

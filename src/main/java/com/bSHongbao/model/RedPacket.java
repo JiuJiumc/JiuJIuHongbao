@@ -57,6 +57,7 @@ public class RedPacket {
 
     public synchronized BigDecimal claim(String playerId) {
         if (isExpired() || senderId.equals(playerId) || claimedPlayers.containsKey(playerId)
+                || (senderId.startsWith("system:") && !senderId.equals("system:" + playerId))
                 || cursor == totalCount) return null;
         BigDecimal amount = amounts.get(cursor++);
         claimedPlayers.put(playerId, amount);

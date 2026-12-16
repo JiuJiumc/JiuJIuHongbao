@@ -36,6 +36,23 @@ public final class RedPacketManager {
         } catch (Exception e) { throw new IllegalStateException("Cannot open ledger", e); }
     }
 
+    public synchronized void gift(Player target) {
+        var config = plugin.getConfigManager();
+        String owner = "system:" + target.getUniqueId();
+        if (broken || stopping || !target.isOnline() || !target.hasPermission("bshongbao.use")
+                || !plugin.getEconomyManager().isEconomyEnabled()
+                || active.size() + creating >= config.capacity() || review.size() >= 10000
+                || active.values().stream().anyMatch(p -> owner.equals(p.getSenderId()))) {
+            plugin.getLogger().warning("未发放，请检查玩家状态、权限、经济及已有系统红包。");
+            return;
+        }
+        var packet = new RedPacket(owner, "啾啾系统", RedPacket.RedPacketType.NORMAL,
+                BigDecimal.TEN, 1, config.getExpirationMinutes(), 0, BigDecimal.ONE);
+        active.put(packet.getId(), packet);
+        target.sendMessage(plugin.getChatManager().announcement(packet));
+        plugin.getLogger().info("已向 " + target.getName() + " 发送系统红包 10 J点 " + packet.getId());
+    }
+
     public void send(Player player, RedPacket.RedPacketType type, BigDecimal amount, int count) {
         var config = plugin.getConfigManager();
         int digits = plugin.getEconomy().fractionalDigits();
@@ -186,7 +203,10 @@ public final class RedPacketManager {
                 switch (t.kind()) {
                     case SEND -> p.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.success.packet-created",
                             "{amount}", t.amount().toPlainString(), "{count}", String.valueOf(op.packet.getTotalCount()))));
-                    case CLAIM -> plugin.getChatManager().claimed(p, op.packet, t.amount());
+                    case CLAIM -> {
+                        if (t.systemGift()) plugin.getLogger().info("系统红包到账 " + t.packet() + " " + p.getName() + " 10 J点");
+                        plugin.getChatManager().claimed(p, op.packet, t.amount());
+                    }
                     case REFUND -> plugin.getChatManager().sendExpirationNotice(p, t.amount());
                 }
             }, () -> {});
@@ -203,7 +223,7 @@ public final class RedPacketManager {
         active.values().forEach(p -> {
             if (p.isExpired() && p.closeIfIdle()) {
                 long rest = p.getRemainingAmount().movePointRight(2).longValueExact();
-                if (rest > 0) enqueue(new Tx(Kind.REFUND, p.getId(), p.getSenderId(), p.getSenderId(), rest));
+                if (rest > 0 && !p.getSenderId().startsWith("system:")) enqueue(new Tx(Kind.REFUND, p.getId(), p.getSenderId(), p.getSenderId(), rest));
                 active.remove(p.getId(), p);
             }
         });
@@ -277,7 +297,7 @@ public final class RedPacketManager {
             if (!review.containsKey(t.id()) || broken) return;
             try {
                 ledger.finish(t, applied, true);
-                if ((t.kind() == Kind.SEND) == applied)
+                if (!t.systemGift() && (t.kind() == Kind.SEND) == applied)
                     enqueue(new Tx(Kind.REFUND, t.id(), t.owner(), t.owner(), t.cents()));
                 review.remove(t.id());
                 plugin.getLogger().info("Reviewed " + t + " applied=" + applied);

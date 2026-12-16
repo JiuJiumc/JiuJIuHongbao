@@ -1,4 +1,6 @@
-# JiuJIuHongbao 2.1.4
+# JiuJIuHongbao 2.1.5
+
+玩家红包最低总额默认 10 J点。仅控制台执行 hongbao system <在线玩家名>，定向赠送一份 10 J点系统红包，点击才入账，过期作废。
 
 基于 wunanc/BSHongbao v2.0.0 的 MIT 分支，包含本插件完整 Java 源码、配置、许可证与 Gradle 工程。
 使用 Java 25，在项目目录运行 gradlew.bat -PserverDir="E:/JiuJiu测试服/测试服" clean build 。

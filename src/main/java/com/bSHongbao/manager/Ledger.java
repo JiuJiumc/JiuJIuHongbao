@@ -12,6 +12,9 @@ public final class Ledger implements AutoCloseable {
         public Tx(Kind kind, String packet, String owner, String actor, long cents) {
             this(UUID.randomUUID().toString(), kind, packet, owner, actor, cents);
         }
+        public boolean systemGift() {
+            return kind == Kind.CLAIM && owner.equals("system:" + actor) && cents == 1000;
+        }
         public BigDecimal amount() { return BigDecimal.valueOf(cents, 2); }
     }
     private final Connection db;
@@ -76,7 +79,7 @@ public final class Ledger implements AutoCloseable {
 
     public void reserve(Tx t) throws SQLException {
         atomic(() -> {
-            if (t.kind != Kind.SEND && update("UPDATE funds SET cents=cents-? WHERE packet=? AND owner=? AND cents>=?",
+            if (!t.systemGift() && t.kind != Kind.SEND && update("UPDATE funds SET cents=cents-? WHERE packet=? AND owner=? AND cents>=?",
                     t.cents, t.packet, t.owner, t.cents) != 1) throw new SQLException("Insufficient packet balance");
             update("DELETE FROM funds WHERE packet=? AND cents=0", t.packet);
             update("INSERT INTO pending(id,kind,packet,owner,actor,cents) VALUES(?,?,?,?,?,?)",
@@ -90,7 +93,7 @@ public final class Ledger implements AutoCloseable {
             if (update("DELETE FROM pending WHERE id=? AND kind=? AND packet=? AND owner=? AND actor=? AND cents=?",
                     t.id, t.kind.name(), t.packet, t.owner, t.actor, t.cents) != 1)
                 throw new SQLException("Missing reservation " + t.id);
-            if ((t.kind == Kind.SEND) == applied)
+            if (!t.systemGift() && (t.kind == Kind.SEND) == applied)
                 credit(manual ? t.id : t.packet, t.owner, t.cents);
             if (manual) update("INSERT INTO reviewed(id,result) VALUES(?,?)", t.id, applied ? "applied" : "failed");
         });
