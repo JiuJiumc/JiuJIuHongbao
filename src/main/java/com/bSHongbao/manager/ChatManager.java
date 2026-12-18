@@ -5,7 +5,8 @@ import com.bSHongbao.model.ItemRedPacket;
 import com.bSHongbao.model.RedPacket;
 import java.math.BigDecimal;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
@@ -32,10 +33,9 @@ public class ChatManager {
 
     public net.kyori.adventure.text.Component itemAnnouncement(ItemRedPacket packet) {
         var text = LegacyComponentSerializer.legacySection();
-        String msg = plugin.getConfigManager().getMessage("messages.chat.item-packet-sent",
-                "{player}", packet.getSenderName(), "{item}", packet.getItemDisplayName(),
-                "{amount}", String.valueOf(packet.getTotalItems()), "{count}", String.valueOf(packet.getTotalCount()));
-        return plugin.getConfigManager().render(msg)
+        return itemMessage("messages.chat.item-packet-sent", packet.getItemDisplayName(), packet.getTemplate(),
+                "{player}", packet.getSenderName(), "{amount}", String.valueOf(packet.getTotalItems()),
+                "{count}", String.valueOf(packet.getTotalCount()))
                 .hoverEvent(text.deserialize(plugin.getConfigManager().getRawMessage("messages.chat.item-hover")
                         .replace("{player}", packet.getSenderName())))
                 .clickEvent(ClickEvent.runCommand("/jiujiuhongbao_claim " + packet.getId()));
@@ -56,9 +56,9 @@ public class ChatManager {
             }
             var result = manager.claimItem(player, itemPacket, uuid);
             switch (result) {
-                case SUCCESS -> { }
-                case NO_SPACE -> player.sendMessage(plugin.getConfigManager().render(
-                        config.getMessage("messages.errors.item-no-space")));
+                case QUEUED -> { }
+                case BUSY -> player.sendMessage(plugin.getConfigManager().render(
+                        config.getMessage("messages.errors.wait")));
                 case NOT_AVAILABLE -> player.sendMessage(plugin.getConfigManager().render(
                         config.getMessage(itemPacket.getRemainingCount() == 0
                                 ? "messages.errors.packet-not-found" : "messages.errors.already-claimed")));
@@ -89,17 +89,30 @@ public class ChatManager {
         player.sendMessage(plugin.getConfigManager().render(config.getMessage("messages.success.packet-claimed", "{sender}", packet.getSenderName(), "{amount}", amount.toPlainString())));
     }
 
-    public void itemClaimed(Player player, ItemRedPacket packet, int amount) {
-        player.sendMessage(plugin.getConfigManager().render(configMessage(
-                "messages.success.item-packet-claimed", "{item}", packet.getItemDisplayName(),
-                "{amount}", String.valueOf(amount))));
+    private Component itemMessage(String path, String name, Ledger.Payload item, String... values) {
+        var config = plugin.getConfigManager();
+        Component label = name == null
+                ? Component.translatable(Material.valueOf(item.material()).translationKey()) : Component.text(name);
+        // Insert untrusted names last so they cannot replace amounts or currency icons.
+        return config.render(config.getMessage(path, values))
+                .replaceText(b -> b.matchLiteral("{item}").replacement(label));
     }
 
-    public void announceItemClaim(String claimer, ItemRedPacket packet, int amount) {
-        plugin.getServer().sendMessage(plugin.getConfigManager().render(configMessage(
-                "messages.chat.item-packet-claimed", "{claimer}", claimer,
-                "{sender}", packet.getSenderName(), "{item}", packet.getItemDisplayName(),
-                "{amount}", String.valueOf(amount))));
+    public void itemCreated(Player player, ItemRedPacket packet) {
+        player.sendMessage(itemMessage("messages.success.item-packet-created", packet.getItemDisplayName(),
+                packet.getTemplate(), "{amount}", String.valueOf(packet.getTotalItems()),
+                "{count}", String.valueOf(packet.getTotalCount())));
+    }
+
+    public void itemClaimed(Player player, ItemRedPacket packet, long amount) {
+        player.sendMessage(itemMessage("messages.success.item-packet-claimed", packet.getItemDisplayName(),
+                packet.getTemplate(), "{sender}", packet.getSenderName(), "{amount}", String.valueOf(amount)));
+    }
+
+    public void announceItemClaim(String claimer, ItemRedPacket packet, long amount) {
+        plugin.getServer().sendMessage(itemMessage("messages.chat.item-packet-claimed", packet.getItemDisplayName(),
+                packet.getTemplate(), "{claimer}", claimer, "{sender}", packet.getSenderName(),
+                "{amount}", String.valueOf(amount)));
     }
 
     public void announceClaim(String name, RedPacket packet, BigDecimal amount, RedPacket.Winner winner) {
@@ -120,15 +133,9 @@ public class ChatManager {
             "{amount}", refund.toPlainString())));
     }
 
-    public void sendItemExpirationNotice(Player player, ItemStack refund) {
-        String item = refund.getItemMeta() != null && refund.getItemMeta().hasDisplayName()
-                ? refund.getItemMeta().getDisplayName() : refund.getType().name();
-        player.sendMessage(plugin.getConfigManager().render(configMessage(
-                "messages.chat.item-packet-expired", "{item}", item,
-                "{amount}", String.valueOf(refund.getAmount()))));
-    }
-
-    private String configMessage(String path, String... replacements) {
-        return plugin.getConfigManager().getMessage(path, replacements);
+    public void sendItemExpirationNotice(Player player, Ledger.Tx refund) {
+        String name = ItemDelivery.name(ItemDelivery.restore(refund.item(), refund.units()));
+        player.sendMessage(itemMessage("messages.chat.item-packet-expired", name, refund.item(),
+                "{amount}", String.valueOf(refund.units())));
     }
 }

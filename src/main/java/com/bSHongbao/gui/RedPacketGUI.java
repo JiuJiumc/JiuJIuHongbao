@@ -10,7 +10,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -34,6 +33,11 @@ public class RedPacketGUI {
         private Inventory inventory;
         public Inventory getInventory() { return inventory; }
         public boolean clicked;
+        private int normal, lucky, item = -1;
+
+        public boolean isButton(int slot) {
+            return slot >= 0 && (slot == normal || slot == lucky || slot == item);
+        }
     }
 
     public boolean hasSessions() { return !creationSessions.isEmpty(); }
@@ -54,16 +58,19 @@ public class RedPacketGUI {
         // 添加普通红包选项
         ItemStack normalPacket = createNormalPacketItem();
         int normalSlot = plugin.getConfigManager().getItemSlot("items.normal-packet.slot");
+        menu.normal = normalSlot;
         inventory.setItem(normalSlot, normalPacket);
         
         // 添加拼手气红包选项
         ItemStack luckyPacket = createLuckyPacketItem();
         int luckySlot = plugin.getConfigManager().getItemSlot("items.lucky-packet.slot");
+        menu.lucky = luckySlot;
         inventory.setItem(luckySlot, luckyPacket);
 
         if (plugin.getConfigManager().itemPacketsEnabled()) {
             ItemStack itemPacket = createItemPacketItem();
             int itemSlot = plugin.getConfigManager().getItemSlot("items.item-packet.slot");
+            menu.item = itemSlot;
             inventory.setItem(itemSlot, itemPacket);
         }
         
@@ -174,6 +181,7 @@ public class RedPacketGUI {
         } catch (IllegalArgumentException e) {
             material = Material.CHEST;
         }
+        if (material.isAir() || !material.isItem()) material = Material.CHEST;
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
@@ -187,28 +195,18 @@ public class RedPacketGUI {
     /**
      * 处理GUI点击事件
      */
-    public void handleClick(Player player, int slot, ItemStack clickedItem) {
-        if (clickedItem == null || clickedItem.getType() == Material.AIR) {
+    public void handleClick(Player player, Menu menu, int slot) {
+        // Bind actions to the layout this player saw, even across a configuration reload.
+        if (!menu.isButton(slot) || !player.hasPermission("bshongbao.use")) {
+            player.closeInventory();
             return;
         }
-        
-        int normalSlot = plugin.getConfigManager().getItemSlot("items.normal-packet.slot");
-        int luckySlot = plugin.getConfigManager().getItemSlot("items.lucky-packet.slot");
-        
-        if (slot == normalSlot) {
-            // 点击普通红包
-            startRedPacketCreation(player, RedPacket.RedPacketType.NORMAL);
-        } else if (slot == luckySlot) {
-            // 点击拼手气红包
-            startRedPacketCreation(player, RedPacket.RedPacketType.LUCKY);
-        } else if (plugin.getConfigManager().itemPacketsEnabled()
-                && slot == plugin.getConfigManager().getItemSlot("items.item-packet.slot")) {
-            startItemPacketCreation(player);
-        }
-        
+        if (slot == menu.normal) startRedPacketCreation(player, RedPacket.RedPacketType.NORMAL);
+        else if (slot == menu.lucky) startRedPacketCreation(player, RedPacket.RedPacketType.LUCKY);
+        else startItemPacketCreation(player);
         player.closeInventory();
     }
-    
+
     /**
      * 开始红包创建流程
      */
@@ -244,9 +242,11 @@ public class RedPacketGUI {
             return;
         }
         UUID playerId = player.getUniqueId();
-        creationSessions.put(playerId, RedPacketCreationSession.item());
+        creationSessions.put(playerId, RedPacketCreationSession.item(player.getInventory().getHeldItemSlot(), held));
         player.sendMessage(plugin.getConfigManager().render(
-                plugin.getConfigManager().getMessage("messages.prompts.enter-item-count")));
+                plugin.getConfigManager().getMessage("messages.prompts.enter-item-count",
+                        "{amount}", String.valueOf(held.getAmount()),
+                        "{limit}", String.valueOf(Math.min(held.getAmount(), plugin.getConfigManager().getMaxPacketCount())))));
         player.sendMessage(plugin.getConfigManager().render(
                 plugin.getConfigManager().getRawMessage("messages.prompts.cancel-hint")));
     }
@@ -350,21 +350,22 @@ public class RedPacketGUI {
     private boolean handleItemCountInput(Player player, RedPacketCreationSession session, String message) {
         Integer count = plugin.getEconomyManager().parseCount(message.trim());
         ItemStack held = player.getInventory().getItemInMainHand();
-        if (count == null || held == null || held.getType() == Material.AIR
-                || count > held.getAmount()) {
-            player.sendMessage(plugin.getConfigManager().render(
-                    plugin.getConfigManager().getMessage("messages.errors.item-count")));
+        var config = plugin.getConfigManager();
+        if (!session.matches(player.getInventory().getHeldItemSlot(), held)) {
+            creationSessions.remove(player.getUniqueId(), session);
+            player.sendMessage(config.render(config.getMessage("messages.errors.item-changed")));
             return true;
         }
-        try {
-            if (creationSessions.get(player.getUniqueId()) == session)
-                completeItemPacketCreation(player, count);
-        } finally {
-            creationSessions.remove(player.getUniqueId(), session);
+        if (count == null || count > held.getAmount() || count > config.getMaxPacketCount()) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.item-count",
+                    "{limit}", String.valueOf(Math.min(held.getAmount(), config.getMaxPacketCount())))));
+            return true;
         }
+        if (creationSessions.remove(player.getUniqueId(), session))
+            completeItemPacketCreation(player, count);
         return true;
     }
-    
+
     /**
      * 完成红包创建
      */

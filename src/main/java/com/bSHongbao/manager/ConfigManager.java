@@ -177,13 +177,16 @@ public class ConfigManager {
             case "messages.chat.item-hover" -> "&e点击领取 &f{player} &e的物品红包。每人限领一份。";
             case "messages.chat.item-packet-claimed" -> "&e{claimer} &7领取了 {sender} 的物品红包 &f{item} × {amount}";
             case "messages.chat.item-packet-expired" -> "&7未领取的物品红包已退回，共 &f{item} × {amount}。";
+            case "messages.errors.item-changed" -> "&7主手物品、数量或栏位已变化，已取消发送。请重新输入 &e/hb&7。";
+            case "messages.errors.item-invalid" -> "&7这组物品无法安全发放，已取消发送。";
+            case "messages.errors.item-review" -> "&c物品状态待核对，请联系管理员，暂勿重复操作。";
             case "messages.errors.item-disabled" -> "&7物品红包功能暂未启用。";
             case "messages.errors.no-item" -> "&7请先把要发送的物品放在主手。";
-            case "messages.errors.item-count" -> "&7物品红包份数需要是正整数，且不能超过主手物品数量。";
+            case "messages.errors.item-count" -> "&7请输入 &e1～{limit} &7之间的整数，或输入取消。";
             case "messages.errors.item-no-space" -> "&7领取失败，你的背包没有足够空间，物品未被扣除。";
             case "messages.success.item-packet-created" -> "&a物品红包已发出 &8· &f{item} &7× &e{amount} &7，共 &e{count} &7份。";
             case "messages.success.item-packet-claimed" -> "&7已领取 &f{item} &7× &e{amount}";
-            case "messages.prompts.enter-item-count" -> "&f请输入主手物品分成几份？每份至少1个，不能超过主手数量。";
+            case "messages.prompts.enter-item-count" -> "&f主手共 &e{amount} &f个，将整组发出。请输入份数 &e1～{limit}&f。";
             default -> "提示暂不可用，请联系管理员。";
         };
     }
@@ -192,7 +195,15 @@ public class ConfigManager {
      * 获取物品槽位
      */
     public int getItemSlot(String path) {
-        return config.getInt(path, "items.item-packet.slot".equals(path) ? 13 : 0);
+        var local = config;
+        if (!"items.item-packet.slot".equals(path)) return local.getInt(path, 0);
+        if (local.contains(path, true)) return local.getInt(path, -1);
+        // Old installations may use the centre slot for a money packet.
+        int normal = local.getInt("items.normal-packet.slot", 11);
+        int lucky = local.getInt("items.lucky-packet.slot", 15);
+        for (int candidate : new int[]{13, 12, 14})
+            if (candidate != normal && candidate != lucky) return candidate;
+        throw new IllegalStateException("No item slot");
     }
 
     public boolean itemPacketsEnabled() {

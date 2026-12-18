@@ -1,8 +1,6 @@
 package com.bSHongbao.model;
 
-import org.bukkit.Material;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
+import com.bSHongbao.manager.Ledger.Payload;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -21,7 +19,8 @@ public final class ItemRedPacket {
     private final String id = UUID.randomUUID().toString();
     private final String senderId;
     private final String senderName;
-    private final ItemStack template;
+    private final Payload template;
+    private final String displayName;
     private final int totalItems;
     private final int totalCount;
     private final long createTime = System.currentTimeMillis();
@@ -31,16 +30,17 @@ public final class ItemRedPacket {
     private final Set<String> pending = new HashSet<>();
     private boolean expired;
 
-    public ItemRedPacket(String senderId, String senderName, ItemStack source,
-                         int totalCount, long expireTimeMinutes) {
-        if (source == null || source.getType() == Material.AIR || source.getAmount() <= 0
-                || totalCount < 1 || totalCount > source.getAmount() || expireTimeMinutes <= 0) {
+    public ItemRedPacket(String senderId, String senderName, Payload template, String displayName,
+                         int totalItems, int totalCount, long expireTimeMinutes) {
+        if (template == null || totalCount < 1 || totalCount > totalItems || totalCount > 500
+                || expireTimeMinutes <= 0 || expireTimeMinutes > 10080) {
             throw new IllegalArgumentException("Invalid item packet");
         }
         this.senderId = senderId;
         this.senderName = senderName;
-        this.template = source.clone();
-        this.totalItems = source.getAmount();
+        this.template = template;
+        this.displayName = displayName;
+        this.totalItems = totalItems;
         this.totalCount = totalCount;
         this.expireTime = createTime + Math.multiplyExact(expireTimeMinutes, 60_000L);
 
@@ -51,22 +51,20 @@ public final class ItemRedPacket {
         this.amounts = new ArrayDeque<>(generated);
     }
 
-    public synchronized ItemStack claim(String playerId) {
+    public synchronized Integer claim(String playerId) {
         if (isExpired() || senderId.equals(playerId) || claimedPlayers.containsKey(playerId)
                 || amounts.isEmpty()) return null;
         int amount = amounts.removeFirst();
         claimedPlayers.put(playerId, amount);
         pending.add(playerId);
-        ItemStack result = template.clone();
-        result.setAmount(amount);
-        return result;
+        return amount;
     }
 
     public synchronized void settle(String playerId, boolean delivered) {
         if (!pending.remove(playerId)) throw new IllegalStateException("Unknown item claim");
         if (!delivered) {
             Integer amount = claimedPlayers.remove(playerId);
-            if (amount != null) amounts.addLast(amount);
+            if (amount != null) amounts.addFirst(amount);
         }
     }
 
@@ -78,14 +76,6 @@ public final class ItemRedPacket {
 
     public synchronized boolean isExpired() {
         return expired || System.currentTimeMillis() > expireTime;
-    }
-
-    public synchronized ItemStack getRemainingStack() {
-        int amount = amounts.stream().mapToInt(Integer::intValue).sum();
-        if (amount <= 0) return null;
-        ItemStack result = template.clone();
-        result.setAmount(amount);
-        return result;
     }
 
     public synchronized boolean isFullyClaimed() {
@@ -104,17 +94,12 @@ public final class ItemRedPacket {
         return new HashMap<>(claimedPlayers);
     }
 
-    public String getItemDisplayName() {
-        ItemMeta meta = template.getItemMeta();
-        if (meta != null && meta.hasDisplayName() && meta.getDisplayName() != null
-                && !meta.getDisplayName().isBlank()) return meta.getDisplayName();
-        return template.getType().name();
-    }
+    public String getItemDisplayName() { return displayName; }
 
     public String getId() { return id; }
     public String getSenderId() { return senderId; }
     public String getSenderName() { return senderName; }
-    public ItemStack getTemplate() { return template.clone(); }
+    public Payload getTemplate() { return template; }
     public int getTotalItems() { return totalItems; }
     public int getTotalCount() { return totalCount; }
     public long getCreateTime() { return createTime; }

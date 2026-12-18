@@ -3,6 +3,7 @@ package com.bSHongbao.gui;
 import com.bSHongbao.model.RedPacket;
 
 import java.math.BigDecimal;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * 红包创建会话
@@ -10,24 +11,26 @@ import java.math.BigDecimal;
  */
 public class RedPacketCreationSession {
     private final RedPacket.RedPacketType type;
-    private final boolean item;
+    private final ItemStack stack;
+    private final int slot;
     private final long createTime;
     private volatile Step step;
     private BigDecimal amount;
     
     public RedPacketCreationSession(RedPacket.RedPacketType type) {
-        this(type, false);
+        this(type, -1, null);
     }
 
-    private RedPacketCreationSession(RedPacket.RedPacketType type, boolean item) {
+    private RedPacketCreationSession(RedPacket.RedPacketType type, int slot, ItemStack stack) {
         this.type = type;
-        this.item = item;
+        this.slot = slot;
+        this.stack = stack == null ? null : stack.clone();
         this.createTime = System.currentTimeMillis();
-        this.step = item ? Step.WAITING_FOR_ITEM_COUNT : Step.WAITING_FOR_AMOUNT;
+        this.step = stack != null ? Step.WAITING_FOR_ITEM_COUNT : Step.WAITING_FOR_AMOUNT;
     }
 
-    public static RedPacketCreationSession item() {
-        return new RedPacketCreationSession(null, true);
+    public static RedPacketCreationSession item(int slot, ItemStack stack) {
+        return new RedPacketCreationSession(null, slot, stack);
     }
     
     /**
@@ -45,8 +48,8 @@ public class RedPacketCreationSession {
         return type;
     }
 
-    public boolean isItem() {
-        return item;
+    public boolean matches(int currentSlot, ItemStack held) {
+        return com.bSHongbao.manager.ItemDelivery.matches(slot, stack, currentSlot, held);
     }
     
     public long getCreateTime() {

@@ -21,7 +21,7 @@ redpacket:
   # 最小单个红包金额 Minimum single packet amount
   min-single-amount: 0.01
 
-  # 是否允许把主手整组物品发成物品红包
+  # 是否允许发送主手整组物品。关闭后仍可领取已发出的红包和退回物品。
   item-packets:
     enabled: true
 
@@ -42,7 +42,7 @@ messages:
   gui:
     main-title: "&c&l红包系统"
   help:
-    open: "&e/hb &7打开菜单，选择普通红包或拼手气红包"
+    open: "&e/hb &7打开菜单，选择普通、拼手气或物品红包"
     claim: "&7收到红包时，点击聊天里的 &a[拆红包] &7即可领取。"
     admin: "&e/hb info &7查看状态  &8·  &e/hb reload &7重载配置"
     info: "&7待领取 &e{active} &7个  &8·  &7你的待退款 &e{refunds} &7笔  &8·  &7版本 &f{version}  &8·  &7经济 &f{economy}"
@@ -68,9 +68,12 @@ messages:
     already-claimed: "&7你已经领过这个红包啦，每人限领一份。"
     packet-not-found: "&7这个红包已领完或已过期。"
     self: "&7这是你发的红包，留给其他人拆吧。"
+    item-changed: "&7主手物品、数量或栏位已变化，已取消发送。请重新输入 &e/hb&7。"
+    item-invalid: "&7这组物品无法安全发放，已取消发送。"
+    item-review: "&c物品状态待核对，请联系管理员，暂勿重复操作。"
     item-disabled: "&7物品红包功能暂未启用。"
     no-item: "&7请先把要发送的物品放在主手。"
-    item-count: "&7物品红包份数需要是正整数，且不能超过主手物品数量。"
+    item-count: "&7请输入 &e1～{limit} &7之间的整数，或输入取消。"
     item-no-space: "&7领取失败，你的背包没有足够空间，物品未被扣除。"
     reload-error: "&c配置重载失败，已保留原设置。请检查控制台日志。"
     timeout: "&7输入已超时。输入 &e/hb &7重新发红包。"
@@ -90,7 +93,7 @@ messages:
   prompts:
     enter-amount: "&e1/2 &8· &f请输入{type}总金额，最低 &6{min} &f{coin}。"
     enter-count: "&e2/2 &8· &6{amount} &f{coin}分成几份？请输入 &e1～{max} &f的整数。"
-    enter-item-count: "&f请输入主手物品分成几份？每份至少1个，不能超过主手数量。"
+    enter-item-count: "&f主手共 &e{amount} &f个，将整组发出。请输入份数 &e1～{limit}&f。"
     cancel-hint: "&8» &7输入 &e取消 &7或 &ecancel &7退出。"
 
 # 物品设置 Item Settings
@@ -117,7 +120,7 @@ items:
       - "&e点击选择"
     slot: 15
 
-  # 主手物品红包 Item Red Packet
+  # 主手物品红包。槽位 0～26，不能与另两种红包重复。
   item-packet:
     material: "CHEST"
     name: "&b&l物品红包"

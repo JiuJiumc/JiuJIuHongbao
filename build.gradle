@@ -1,13 +1,12 @@
 plugins { id 'java' }
 group = 'com.bshongbao'
-version = '2.1.8'
+version = '2.1.10'
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 def server = providers.gradleProperty('serverDir').get()
 dependencies {
-    compileOnly files("$server/libraries/net/kyori/adventure-api/4.26.1/adventure-api-4.26.1.jar")
     compileOnly files("$server/plugins/PlugManX-3.2.1.jar")
     compileOnly fileTree("$server/libraries") {
-        include '**/shiroha-api/26.2.local-SNAPSHOT/*.jar', 'net/kyori/**/*.jar',
+        include '**/shiroha-api/26.2-SNAPSHOT/*.jar', 'net/kyori/*/5.2.0/*.jar',
                 '**/annotations/**/*.jar', '**/bungeecord-chat/**/*.jar', '**/guava/**/*.jar'
     }
     compileOnly files("$server/plugins/VaultUnlocked-2.20.3.jar")
@@ -36,12 +35,21 @@ tasks.register('packetCheck', JavaExec) {
 }
 check.dependsOn packetCheck
 
+def ledgerLibraries = fileTree("$server/libraries") {
+    include 'org/xerial/sqlite-jdbc/3.49.1.0/*.jar', 'org/slf4j/slf4j-api/2.0.18/*.jar'
+}
 tasks.register('ledgerCheck', JavaExec) {
     dependsOn checksClasses
-    classpath = sourceSets.checks.runtimeClasspath + fileTree("$server/libraries") {
-        include 'org/xerial/sqlite-jdbc/3.53.2.0/*.jar', 'org/slf4j/slf4j-api/2.0.18/*.jar'
-    }
+    classpath = sourceSets.checks.runtimeClasspath + ledgerLibraries
     mainClass = 'LedgerCheck'
     maxHeapSize = '32m'
 }
 check.dependsOn ledgerCheck
+
+tasks.register('itemCheck', JavaExec) {
+    dependsOn checksClasses
+    classpath = sourceSets.checks.runtimeClasspath + ledgerLibraries
+    mainClass = 'ItemCheck'
+    maxHeapSize = '32m'
+}
+check.dependsOn itemCheck

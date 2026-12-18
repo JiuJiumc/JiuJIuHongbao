@@ -34,12 +34,12 @@ public class PlayerListener implements Listener {
         if (!(top.getHolder() instanceof com.bSHongbao.gui.RedPacketGUI.Menu menu)) return;
         event.setCancelled(true);
         int slot = event.getRawSlot();
-        if (slot < 0 || slot >= top.getSize() || menu.clicked || !event.isLeftClick() ||
+        if (slot < 0 || slot >= top.getSize() || menu.clicked || !menu.isButton(slot) || !event.isLeftClick() ||
                 event.isShiftClick() || !(event.getWhoClicked() instanceof Player player)) return;
         menu.clicked = true;
         SchedulerCompat.runEntityTask(plugin, player, () -> {
             if (player.getOpenInventory().getTopInventory().getHolder() == menu)
-                plugin.getRedPacketGUI().handleClick(player, slot, top.getItem(slot));
+                plugin.getRedPacketGUI().handleClick(player, menu, slot);
         }, null);
     }
 
