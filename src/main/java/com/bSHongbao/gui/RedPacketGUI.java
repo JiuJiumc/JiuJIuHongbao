@@ -1,6 +1,7 @@
 package com.bSHongbao.gui;
 
 import com.bSHongbao.JiuJIuHongbao;
+import com.bSHongbao.manager.ConfigManager;
 import com.bSHongbao.model.RedPacket;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -35,6 +36,8 @@ public class RedPacketGUI {
         public boolean clicked;
         private int normal, lucky, item = -1;
 
+        public boolean isItemButton(int slot) { return slot >= 0 && slot == item; }
+
         public boolean isButton(int slot) {
             return slot >= 0 && (slot == normal || slot == lucky || slot == item);
         }
@@ -49,27 +52,28 @@ public class RedPacketGUI {
     public void openMainGUI(Player player) {
         creationSessions.remove(player.getUniqueId());
         Menu menu = new Menu();
-        String title = plugin.getConfigManager().getGuiTitle();
+        var config = plugin.getConfigManager().snapshot();
+        String title = config.getGuiTitle();
         Inventory inventory = menu.inventory = Bukkit.createInventory(menu, 27, title); // 9x3 = 27 slots
         
         // 填充装饰物品
-        fillDecorationItems(inventory);
+        fillDecorationItems(inventory, config);
         
         // 添加普通红包选项
-        ItemStack normalPacket = createNormalPacketItem();
-        int normalSlot = plugin.getConfigManager().getItemSlot("items.normal-packet.slot");
+        ItemStack normalPacket = createNormalPacketItem(config);
+        int normalSlot = config.getItemSlot("items.normal-packet.slot");
         menu.normal = normalSlot;
         inventory.setItem(normalSlot, normalPacket);
         
         // 添加拼手气红包选项
-        ItemStack luckyPacket = createLuckyPacketItem();
-        int luckySlot = plugin.getConfigManager().getItemSlot("items.lucky-packet.slot");
+        ItemStack luckyPacket = createLuckyPacketItem(config);
+        int luckySlot = config.getItemSlot("items.lucky-packet.slot");
         menu.lucky = luckySlot;
         inventory.setItem(luckySlot, luckyPacket);
 
-        if (plugin.getConfigManager().itemPacketsEnabled()) {
-            ItemStack itemPacket = createItemPacketItem();
-            int itemSlot = plugin.getConfigManager().getItemSlot("items.item-packet.slot");
+        if (config.itemPacketsEnabled()) {
+            ItemStack itemPacket = createItemPacketItem(config);
+            int itemSlot = config.getItemSlot("items.item-packet.slot");
             menu.item = itemSlot;
             inventory.setItem(itemSlot, itemPacket);
         }
@@ -83,7 +87,7 @@ public class RedPacketGUI {
             else plugin.closed(player.getUniqueId());
         }
         
-        if (plugin.getConfigManager().isDebugEnabled()) {
+        if (config.isDebugEnabled()) {
             plugin.getLogger().info("Opened red packet GUI for player: " + player.getName());
         }
     }
@@ -91,8 +95,8 @@ public class RedPacketGUI {
     /**
      * 填充装饰物品
      */
-    private void fillDecorationItems(Inventory inventory) {
-        String materialName = plugin.getConfigManager().getItemMaterial("items.decoration.material");
+    private void fillDecorationItems(Inventory inventory, ConfigManager config) {
+        String materialName = config.getItemMaterial("items.decoration.material");
         Material material;
         
         try {
@@ -104,15 +108,15 @@ public class RedPacketGUI {
         ItemStack decoration = new ItemStack(material);
         ItemMeta meta = decoration.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(plugin.getConfigManager().getItemName("items.decoration.name"));
+            meta.setDisplayName(config.getItemName("items.decoration.name"));
             decoration.setItemMeta(meta);
         }
         
         // 填充除了红包选项位置外的所有槽位
-        int normalSlot = plugin.getConfigManager().getItemSlot("items.normal-packet.slot");
-        int luckySlot = plugin.getConfigManager().getItemSlot("items.lucky-packet.slot");
-        int itemSlot = plugin.getConfigManager().itemPacketsEnabled()
-                ? plugin.getConfigManager().getItemSlot("items.item-packet.slot") : -1;
+        int normalSlot = config.getItemSlot("items.normal-packet.slot");
+        int luckySlot = config.getItemSlot("items.lucky-packet.slot");
+        int itemSlot = config.itemPacketsEnabled()
+                ? config.getItemSlot("items.item-packet.slot") : -1;
         
         for (int i = 0; i < 27; i++) {
             if (i != normalSlot && i != luckySlot && i != itemSlot) {
@@ -124,8 +128,8 @@ public class RedPacketGUI {
     /**
      * 创建普通红包物品
      */
-    private ItemStack createNormalPacketItem() {
-        String materialName = plugin.getConfigManager().getItemMaterial("items.normal-packet.material");
+    private ItemStack createNormalPacketItem(ConfigManager config) {
+        String materialName = config.getItemMaterial("items.normal-packet.material");
         Material material;
         
         try {
@@ -138,8 +142,8 @@ public class RedPacketGUI {
         ItemMeta meta = item.getItemMeta();
         
         if (meta != null) {
-            meta.setDisplayName(plugin.getConfigManager().getItemName("items.normal-packet.name"));
-            String[] lore = plugin.getConfigManager().getItemLore("items.normal-packet.lore");
+            meta.setDisplayName(config.getItemName("items.normal-packet.name"));
+            String[] lore = config.getItemLore("items.normal-packet.lore");
             meta.setLore(Arrays.asList(lore));
             item.setItemMeta(meta);
         }
@@ -150,8 +154,8 @@ public class RedPacketGUI {
     /**
      * 创建拼手气红包物品
      */
-    private ItemStack createLuckyPacketItem() {
-        String materialName = plugin.getConfigManager().getItemMaterial("items.lucky-packet.material");
+    private ItemStack createLuckyPacketItem(ConfigManager config) {
+        String materialName = config.getItemMaterial("items.lucky-packet.material");
         Material material;
         
         try {
@@ -164,8 +168,8 @@ public class RedPacketGUI {
         ItemMeta meta = item.getItemMeta();
         
         if (meta != null) {
-            meta.setDisplayName(plugin.getConfigManager().getItemName("items.lucky-packet.name"));
-            String[] lore = plugin.getConfigManager().getItemLore("items.lucky-packet.lore");
+            meta.setDisplayName(config.getItemName("items.lucky-packet.name"));
+            String[] lore = config.getItemLore("items.lucky-packet.lore");
             meta.setLore(Arrays.asList(lore));
             item.setItemMeta(meta);
         }
@@ -173,8 +177,8 @@ public class RedPacketGUI {
         return item;
     }
 
-    private ItemStack createItemPacketItem() {
-        String materialName = plugin.getConfigManager().getItemMaterial("items.item-packet.material");
+    private ItemStack createItemPacketItem(ConfigManager config) {
+        String materialName = config.getItemMaterial("items.item-packet.material");
         Material material;
         try {
             material = Material.valueOf(materialName.toUpperCase());
@@ -185,8 +189,8 @@ public class RedPacketGUI {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(plugin.getConfigManager().getItemName("items.item-packet.name"));
-            meta.setLore(Arrays.asList(plugin.getConfigManager().getItemLore("items.item-packet.lore")));
+            meta.setDisplayName(config.getItemName("items.item-packet.name"));
+            meta.setLore(Arrays.asList(config.getItemLore("items.item-packet.lore")));
             item.setItemMeta(meta);
         }
         return item;
@@ -195,7 +199,7 @@ public class RedPacketGUI {
     /**
      * 处理GUI点击事件
      */
-    public void handleClick(Player player, Menu menu, int slot) {
+    public void handleClick(Player player, Menu menu, int slot, RedPacketCreationSession selection) {
         // Bind actions to the layout this player saw, even across a configuration reload.
         if (!menu.isButton(slot) || !player.hasPermission("bshongbao.use")) {
             player.closeInventory();
@@ -203,7 +207,7 @@ public class RedPacketGUI {
         }
         if (slot == menu.normal) startRedPacketCreation(player, RedPacket.RedPacketType.NORMAL);
         else if (slot == menu.lucky) startRedPacketCreation(player, RedPacket.RedPacketType.LUCKY);
-        else startItemPacketCreation(player);
+        else startItemPacketCreation(player, selection);
         player.closeInventory();
     }
 
@@ -229,20 +233,25 @@ public class RedPacketGUI {
         }
     }
 
-    private void startItemPacketCreation(Player player) {
+    private void startItemPacketCreation(Player player, RedPacketCreationSession selection) {
         if (!plugin.getConfigManager().itemPacketsEnabled()) {
             player.sendMessage(plugin.getConfigManager().render(
                     plugin.getConfigManager().getMessage("messages.errors.item-disabled")));
             return;
         }
         ItemStack held = player.getInventory().getItemInMainHand();
-        if (held == null || held.getType() == Material.AIR || held.getAmount() <= 0) {
+        if (selection == null || !selection.matches(player.getInventory().getHeldItemSlot(), held)) {
+            var config = plugin.getConfigManager();
+            player.sendMessage(config.render(config.getMessage("messages.errors.item-changed")));
+            return;
+        }
+        if (held == null || held.isEmpty()) {
             player.sendMessage(plugin.getConfigManager().render(
                     plugin.getConfigManager().getMessage("messages.errors.no-item")));
             return;
         }
         UUID playerId = player.getUniqueId();
-        creationSessions.put(playerId, RedPacketCreationSession.item(player.getInventory().getHeldItemSlot(), held));
+        creationSessions.put(playerId, selection);
         player.sendMessage(plugin.getConfigManager().render(
                 plugin.getConfigManager().getMessage("messages.prompts.enter-item-count",
                         "{amount}", String.valueOf(held.getAmount()),

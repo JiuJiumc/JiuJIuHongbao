@@ -37,9 +37,13 @@ public class PlayerListener implements Listener {
         if (slot < 0 || slot >= top.getSize() || menu.clicked || !menu.isButton(slot) || !event.isLeftClick() ||
                 event.isShiftClick() || !(event.getWhoClicked() instanceof Player player)) return;
         menu.clicked = true;
+        // Capture at the click, before the one-tick delay required to close an inventory safely.
+        var selection = menu.isItemButton(slot)
+                ? RedPacketCreationSession.item(player.getInventory().getHeldItemSlot(), player.getInventory().getItemInMainHand())
+                : null;
         SchedulerCompat.runEntityTask(plugin, player, () -> {
             if (player.getOpenInventory().getTopInventory().getHolder() == menu)
-                plugin.getRedPacketGUI().handleClick(player, menu, slot);
+                plugin.getRedPacketGUI().handleClick(player, menu, slot, selection);
         }, null);
     }
 

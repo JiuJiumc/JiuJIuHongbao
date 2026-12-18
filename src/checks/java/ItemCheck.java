@@ -21,11 +21,11 @@ public class ItemCheck {
                     String actor = "p" + i;
                     int share = p.claim(actor);
                     check(share == size / count + (i < size % count ? 1 : 0));
-                    check(p.claim(actor) == null && !p.closeIfIdle());
+                    check(p.claim(actor) == null && !p.closeIfIdle() && !p.hasSettledClaim(actor));
                     p.settle(actor, false);
                     check(p.claim(actor) == share);
                     p.settle(actor, true);
-                    check(p.claim(actor) == null);
+                    check(p.claim(actor) == null && p.hasSettledClaim(actor));
                     sum += share;
                     check(sum + p.getRemainingItems() == size);
                 }
@@ -52,6 +52,13 @@ public class ItemCheck {
             for (var task : tasks) sum += task.get();
             check(sum == 64 && p.isFullyClaimed() && p.getClaimedPlayers().size() == 40);
         }
+        var last = packet(1, 1);
+        check(last.claim("a") == 1 && last.claim("b") == null && !last.isFullyClaimed());
+        check(!last.hasSettledClaim("a") && !last.hasSettledClaim("b"));
+        last.settle("a", false);
+        check(last.claim("b") == 1);
+        last.settle("b", true);
+        check(last.hasSettledClaim("b") && last.isFullyClaimed() && !last.hasSettledClaim("a"));
         var expiring = packet(7, 3);
         check(expiring.claim("p") == 3 && !expiring.closeIfIdle());
         expiring.settle("p", true);

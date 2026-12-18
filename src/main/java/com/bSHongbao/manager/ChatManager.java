@@ -60,8 +60,9 @@ public class ChatManager {
                 case BUSY -> player.sendMessage(plugin.getConfigManager().render(
                         config.getMessage("messages.errors.wait")));
                 case NOT_AVAILABLE -> player.sendMessage(plugin.getConfigManager().render(
-                        config.getMessage(itemPacket.getRemainingCount() == 0
-                                ? "messages.errors.packet-not-found" : "messages.errors.already-claimed")));
+                        config.getMessage(itemPacket.isExpired() || itemPacket.isFullyClaimed()
+                                ? "messages.errors.packet-not-found"
+                                : itemPacket.hasSettledClaim(uuid) ? "messages.errors.already-claimed" : "messages.errors.wait")));
             }
             return true;
         }
@@ -76,8 +77,9 @@ public class ChatManager {
         }
         BigDecimal amount = packet.claim(uuid);
         if (amount == null) {
-            player.sendMessage(plugin.getConfigManager().render(config.getMessage(packet.getRemainingCount() == 0 ?
-                "messages.errors.packet-not-found" : "messages.errors.already-claimed")));
+            player.sendMessage(plugin.getConfigManager().render(config.getMessage(
+                    packet.isExpired() || packet.isFullyClaimed() ? "messages.errors.packet-not-found"
+                            : packet.hasSettledClaim(uuid) ? "messages.errors.already-claimed" : "messages.errors.wait")));
             return true;
         }
         manager.claim(player, packet, uuid, amount);

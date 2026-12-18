@@ -1,6 +1,6 @@
 plugins { id 'java' }
 group = 'com.bshongbao'
-version = '2.1.10'
+version = '2.1.11'
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 def server = providers.gradleProperty('serverDir').get()
 dependencies {
@@ -23,7 +23,7 @@ jar {
 
 sourceSets {
     checks {
-        compileClasspath += sourceSets.main.output
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output
     }
 }
@@ -53,3 +53,13 @@ tasks.register('itemCheck', JavaExec) {
     maxHeapSize = '32m'
 }
 check.dependsOn itemCheck
+
+tasks.register('configCheck', JavaExec) {
+    dependsOn checksClasses
+    classpath = sourceSets.checks.runtimeClasspath + sourceSets.main.compileClasspath + fileTree("$server/libraries") {
+        include 'org/yaml/snakeyaml/2.6/*.jar', 'net/kyori/option/1.1.0/*.jar'
+    }
+    mainClass = 'com.bSHongbao.manager.ConfigCheck'
+    maxHeapSize = '64m'
+}
+check.dependsOn configCheck

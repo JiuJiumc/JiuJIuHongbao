@@ -23,6 +23,7 @@ redpacket:
 
   # 是否允许发送主手整组物品。关闭后仍可领取已发出的红包和退回物品。
   item-packets:
+    # 填 true 或 false。无效值会关闭新物品红包并在日志中提示。
     enabled: true
 
 # 数据库设置 Database Settings (暂未使用)

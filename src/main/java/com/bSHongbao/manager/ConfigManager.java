@@ -31,25 +31,42 @@ public class ConfigManager {
      */
     public void loadConfig() {
         plugin.saveDefaultConfig();
-        plugin.reloadConfig();
-        config = plugin.getConfig();
-        
+        try {
+            reloadConfig();
+        } catch (Exception e) {
+            // Bukkit reloadConfig() can silently fall back to permissive defaults on malformed YAML.
+            throw new IllegalStateException("无法读取红包 config.yml，已停止启用，请检查配置。", e);
+        }
+
         plugin.getLogger().info("Configuration loaded successfully");
     }
     
     /**
      * 重新加载配置
      */
-    public void reloadConfig() throws Exception {
+    public synchronized void reloadConfig() throws Exception {
         var next = new org.bukkit.configuration.file.YamlConfiguration();
         next.load(new java.io.File(plugin.getDataFolder(), "config.yml"));
-        next.setDefaults(plugin.getConfig().getDefaults());
+        if (config == null) {
+            var defaults = new org.bukkit.configuration.file.YamlConfiguration();
+            try (var in = new java.io.InputStreamReader(plugin.getResource("config.yml"), java.nio.charset.StandardCharsets.UTF_8)) {
+                defaults.load(in);
+            }
+            next.setDefaults(defaults);
+        } else next.setDefaults(config.getDefaults());
         var candidate = new ConfigManager(plugin, next);
         if (!candidate.validateConfig()) throw new IllegalArgumentException("Invalid configuration");
+        if (candidate.itemFlag() == null)
+            plugin.getLogger().warning("redpacket.item-packets.enabled 应为 true 或 false，本次已关闭物品红包发送。");
         config = next;
     }
 
-    private ConfigManager(JiuJIuHongbao plugin, FileConfiguration source) {
+    /** Keep one menu on one validated configuration throughout a concurrent reload. */
+    public ConfigManager snapshot() {
+        return new ConfigManager(plugin, config);
+    }
+
+    ConfigManager(JiuJIuHongbao plugin, FileConfiguration source) {
         this.plugin = plugin;
         this.config = source;
     }
@@ -108,7 +125,7 @@ public class ConfigManager {
      * 获取消息并格式化
      */
     public String getMessage(String path) {
-        String message = config.getString(path, defaultMessage(path));
+        String message = withDefault(path, defaultMessage(path));
         return getPrefix() + ChatColor.translateAlternateColorCodes('&', message)
                 .replace("{min}", getMinTotalAmount().stripTrailingZeros().toPlainString())
                 .replace("{max}", String.valueOf(getMaxPacketCount()));
@@ -134,7 +151,7 @@ public class ConfigManager {
      * 获取原始消息（不带前缀）
      */
     public String getRawMessage(String path) {
-        String message = config.getString(path, defaultMessage(path));
+        String message = withDefault(path, defaultMessage(path));
         return ChatColor.translateAlternateColorCodes('&', message);
     }
     
@@ -142,7 +159,7 @@ public class ConfigManager {
      * 获取物品材质
      */
     public String getItemMaterial(String path) {
-        return config.getString(path, "items.item-packet.material".equals(path) ? "CHEST" : "STONE");
+        return withDefault(path, "items.item-packet.material".equals(path) ? "CHEST" : "STONE");
     }
     
     /**
@@ -150,7 +167,7 @@ public class ConfigManager {
      */
     public String getItemName(String path) {
         String fallback = "items.item-packet.name".equals(path) ? "&b&l物品红包" : "Unknown Item";
-        String name = config.getString(path, fallback);
+        String name = withDefault(path, fallback);
         return ChatColor.translateAlternateColorCodes('&', name);
     }
     
@@ -169,6 +186,12 @@ public class ConfigManager {
         }
         
         return lore;
+    }
+
+    // The Bukkit overload with an explicit fallback skips the bundled defaults.
+    private String withDefault(String path, String fallback) {
+        String value = config.getString(path);
+        return value == null ? fallback : value;
     }
 
     private String defaultMessage(String path) {
@@ -196,7 +219,7 @@ public class ConfigManager {
      */
     public int getItemSlot(String path) {
         var local = config;
-        if (!"items.item-packet.slot".equals(path)) return local.getInt(path, 0);
+        if (!"items.item-packet.slot".equals(path)) return local.getInt(path);
         if (local.contains(path, true)) return local.getInt(path, -1);
         // Old installations may use the centre slot for a money packet.
         int normal = local.getInt("items.normal-packet.slot", 11);
@@ -206,8 +229,21 @@ public class ConfigManager {
         throw new IllegalStateException("No item slot");
     }
 
+    private Boolean itemFlag() {
+        var local = config;
+        // Configurations from before item packets have no such section.
+        if (!local.contains("redpacket.item-packets", true)) return true;
+        Object raw = local.get("redpacket.item-packets.enabled", null);
+        if (raw instanceof Boolean enabled) return enabled;
+        if (raw instanceof String value) {
+            if (value.strip().equalsIgnoreCase("true")) return true;
+            if (value.strip().equalsIgnoreCase("false")) return false;
+        }
+        return null;
+    }
+
     public boolean itemPacketsEnabled() {
-        return config.getBoolean("redpacket.item-packets.enabled", true);
+        return Boolean.TRUE.equals(itemFlag());
     }
     
     /**

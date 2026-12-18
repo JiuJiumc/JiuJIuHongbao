@@ -78,6 +78,11 @@ public final class ItemRedPacket {
         return expired || System.currentTimeMillis() > expireTime;
     }
 
+    // A reserved last share may yet be returned if delivery fails.
+    public synchronized boolean hasSettledClaim(String playerId) {
+        return claimedPlayers.containsKey(playerId) && !pending.contains(playerId);
+    }
+
     public synchronized boolean isFullyClaimed() {
         return pending.isEmpty() && amounts.isEmpty();
     }
