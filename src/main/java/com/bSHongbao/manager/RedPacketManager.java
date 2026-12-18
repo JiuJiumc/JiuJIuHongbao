@@ -39,11 +39,11 @@ public final class RedPacketManager {
             ledger = new Ledger(plugin.getDataFolder().toPath());
             try {
                 migrateItems(ledger, plugin.getDataFolder().toPath().resolve("item-refunds.yml"));
-                for (Tx row : ledger.balances()) {
+                for (Tx row : ledger.refundQueue()) {
                     if (refunds.putIfAbsent(row.packet(), row) != null)
                         throw new IllegalStateException("Conflicting packet IDs");
                 }
-                review.putAll(ledger.pending());
+                review.putAll(ledger.reviewQueue());
             } catch (Exception e) {
                 ledger.close();
                 throw e;
@@ -130,6 +130,11 @@ public final class RedPacketManager {
                     "{limit}", String.valueOf(Math.min(held.getAmount(), config.getMaxPacketCount())))));
             return;
         }
+        // Avoid serializing a possibly large container when the request is already blocked.
+        if (!canStartSend(player.getUniqueId().toString())) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.busy")));
+            return;
+        }
         ItemRedPacket packet;
         try {
             packet = new ItemRedPacket(player.getUniqueId().toString(), player.getName(),
@@ -176,11 +181,16 @@ public final class RedPacketManager {
         Operation(Tx tx, RedPacket packet, String claimer) { this(tx, packet, claimer, null, -1, null); }
         Operation(Tx tx, RedPacket packet) { this(tx, packet, null); }
     }
+    private synchronized boolean canStartSend(String owner) {
+        int packets = active.size() + itemActive.size() + creating;
+        return !broken && !stopping && !busy.contains(owner) && busy.size() < 256 && review.size() < 10000
+                && packets < plugin.getConfigManager().capacity() && packets + refunds.size() < 10000;
+    }
+
     private synchronized boolean submit(Operation op) {
         Tx t = op.tx;
         if (broken || stopping || busy.size() >= 256 || review.size() >= 10000) return false;
-        if (t.kind() == Kind.SEND && (active.size() + itemActive.size() + creating >= plugin.getConfigManager().capacity()
-                || active.size() + itemActive.size() + refunds.size() + creating >= 10000)) return false;
+        if (t.kind() == Kind.SEND && !canStartSend(t.actor())) return false;
         if (t.kind() == Kind.REFUND && refunds.get(t.packet()) != t) return false;
         if (!busy.add(t.actor())) return false;
         // Only rotate accepted work. A failed payout keeps its place at the tail.
@@ -190,17 +200,20 @@ public final class RedPacketManager {
         return true;
     }
 
-    private void prepare(Operation op) {
-        Tx t = op.tx;
+    private void prepare(Operation request) {
+        Tx t = request.tx;
+        Operation op;
         try {
-            ledger.reserve(t);
+            op = t.kind() == Kind.REFUND && t.item() != null
+                    ? new Operation(ledger.loadRefund(t), null) : request;
+            ledger.reserve(op.tx);
         } catch (Exception e) {
             fail(t, e);
             // No entity callback ran. Release only the in-memory hold, never replay a failed write.
             try {
                 if (t.kind() == Kind.CLAIM) {
-                    if (t.item() == null) op.packet.settle(t.actor(), false);
-                    else op.itemPacket.settle(t.actor(), false);
+                    if (t.item() == null) request.packet.settle(t.actor(), false);
+                    else request.itemPacket.settle(t.actor(), false);
                 }
             } finally {
                 release(t);
@@ -227,14 +240,21 @@ public final class RedPacketManager {
         else SchedulerCompat.runEntityTask(plugin, player, () -> action.accept(player), retired);
     }
 
+    // A failed refund may reuse the same transaction ID. Only its exact attempt owns the callback.
+    private synchronized boolean takeWaiting(Operation op) {
+        if (waiting.get(op.tx.id()) != op) return false;
+        waiting.remove(op.tx.id());
+        return true;
+    }
+
     private synchronized void cancel(Operation op) {
-        if (waiting.remove(op.tx.id()) != null) io.execute(() -> complete(op, false));
+        if (takeWaiting(op)) io.execute(() -> complete(op, false));
     }
 
     private void execute(Operation op, Player player) {
         Tx t = op.tx;
         synchronized (this) {
-            if (waiting.remove(t.id()) == null) return;
+            if (!takeWaiting(op)) return;
             if (stopping || broken) {
                 io.execute(() -> complete(op, false));
                 return;
@@ -278,7 +298,7 @@ public final class RedPacketManager {
         Tx t = op.tx;
         RedPacket.Winner result = null;
         try {
-            if (paid == null) review.put(t.id(), t);
+            if (paid == null) review.put(t.id(), t.summary());
             else ledger.finish(t, paid, false);
             switch (t.kind()) {
                 case SEND -> {
@@ -297,7 +317,9 @@ public final class RedPacketManager {
                     }
                 }
                 case REFUND -> {
-                    synchronized (this) { if (!Boolean.FALSE.equals(paid)) refunds.remove(t.packet(), t); }
+                    synchronized (this) {
+                        if (!Boolean.FALSE.equals(paid)) refunds.remove(t.packet(), t.summary());
+                    }
                 }
             }
         } catch (Exception e) {
@@ -392,20 +414,24 @@ public final class RedPacketManager {
                 itemActive.remove(p.getId(), p);
             }
         });
-        for (Tx t : heads()) {
-            if (!busy.contains(t.actor()) && Bukkit.getPlayer(UUID.fromString(t.actor())) != null)
-                submit(new Operation(t, null));
-        }
+        synchronized (this) { if (refunds.isEmpty()) return; }
+        // No player lookups or UUID parsing for offline owners in a large refund backlog.
+        Set<String> online = new HashSet<>();
+        for (Player player : Bukkit.getOnlinePlayers()) online.add(player.getUniqueId().toString());
+        if (!online.isEmpty()) for (Tx t : heads(online)) submit(new Operation(t, null));
     }
 
     private synchronized void enqueue(Tx t) {
-        refunds.put(t.packet(), t);
+        if (!stopping) refunds.put(t.packet(), t.summary());
     }
 
-    private synchronized Collection<Tx> heads() {
-        var first = new LinkedHashMap<String, Tx>();
-        for (Tx t : refunds.values()) first.putIfAbsent(t.actor(), t);
-        return first.values();
+    private synchronized List<Tx> heads(Set<String> online) {
+        var first = new ArrayList<Tx>();
+        for (Tx t : refunds.values()) {
+            if (online.remove(t.actor()) && !busy.contains(t.actor())) first.add(t);
+            if (online.isEmpty() || first.size() == 256) break;
+        }
+        return first;
     }
 
     public void processRefund(Player player) {
@@ -462,7 +488,7 @@ public final class RedPacketManager {
         io.execute(() -> {
             if (!review.containsKey(t.id()) || broken) return;
             try {
-                ledger.finish(t, applied, true);
+                ledger.finish(ledger.loadPending(t), applied, true);
                 if (!t.systemGift() && (t.kind() == Kind.SEND) == applied)
                     enqueue(t.refund(t.id()));
                 review.remove(t.id());
@@ -497,8 +523,17 @@ public final class RedPacketManager {
             io.shutdown();
         }
         try {
-            if (!io.awaitTermination(5, TimeUnit.SECONDS))
+            if (!io.awaitTermination(5, TimeUnit.SECONDS)) {
                 plugin.getLogger().severe("Ledger still draining. Verify pending transactions on restart.");
+            } else synchronized (this) {
+                // All durable balances and unresolved operations will be loaded from SQLite on enable.
+                active.clear();
+                itemActive.clear();
+                refunds.clear();
+                review.clear();
+                waiting.clear();
+                busy.clear();
+            }
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 }

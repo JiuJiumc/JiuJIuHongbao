@@ -115,5 +115,81 @@ public class ItemCheck {
             check(db.balances().size() == 1 && db.balances().getFirst().item().equals(ITEM));
         }
         System.out.println("PASS debit, rollback, mixed ledger, partial restart, review, migration");
+        queueRecovery();
+    }
+
+    static void queueRecovery() throws Exception {
+        var dir = Files.createTempDirectory(Path.of("build"), "queue");
+        Tx send = new Tx(Kind.SEND, "id", "owner", "owner", 10, ITEM);
+        Tx first = new Tx(Kind.CLAIM, "id", "owner", "first", 4, ITEM);
+        Tx second = new Tx(Kind.CLAIM, "id", "owner", "second", 3, ITEM);
+        try (var db = new Ledger(dir)) {
+            db.reserve(send);
+            try { db.reserve(new Tx(Kind.SEND, "id", "owner", "owner", 10, ITEM)); throw new AssertionError(); }
+            catch (java.sql.SQLException expected) {}
+            db.finish(send, true, false);
+            for (Tx bad : List.of(send, new Tx(Kind.CLAIM, "id", "owner", "owner", 1, ITEM),
+                    new Tx(Kind.REFUND, "id", "owner", "other", 10, ITEM))) {
+                try { db.reserve(bad); throw new AssertionError(); }
+                catch (java.sql.SQLException expected) {}
+            }
+            db.reserve(first);
+            db.reserve(second);
+            db.finish(first, true, false);
+            try { db.finish(first, true, false); throw new AssertionError(); }
+            catch (java.sql.SQLException expected) {}
+        }
+        try (var db = new Ledger(dir)) {
+            Tx pending = db.reviewQueue().get(second.id());
+            check(pending.item().data() == null && db.loadPending(pending).equals(second));
+            db.finish(db.loadPending(pending), false, true);
+            check(db.reviewQueue().isEmpty());
+            long returned = 0;
+            for (Tx header : db.refundQueue()) {
+                check(header.item().data() == null && header.units() == 3);
+                for (int i = 0; i < 5; i++) {
+                    Tx full = db.loadRefund(header);
+                    check(full.summary().equals(header) && ITEM.equals(full.item()));
+                    db.reserve(full);
+                    db.finish(full, false, false);
+                }
+                Tx full = db.loadRefund(header);
+                db.reserve(full);
+                db.finish(full, true, false);
+                returned += full.units();
+                try { db.loadRefund(header); throw new AssertionError(); }
+                catch (java.sql.SQLException expected) {}
+            }
+            check(returned + first.units() == send.units());
+            check(db.refundQueue().isEmpty() && db.reviewQueue().isEmpty());
+        }
+        for (Kind kind : Kind.values()) {
+            for (boolean applied : new boolean[]{true, false}) {
+                var sample = Files.createTempDirectory(Path.of("build"), "recovery");
+                try (var db = new Ledger(sample)) {
+                    db.reserve(send);
+                    if (kind != Kind.SEND) {
+                        db.finish(send, true, false);
+                        db.reserve(kind == Kind.REFUND ? send.refund(send.packet()) : first);
+                    }
+                }
+                try (var db = new Ledger(sample)) {
+                    var header = db.reviewQueue().values().iterator().next();
+                    check(header.item().data() == null);
+                    var full = db.loadPending(header);
+                    db.finish(full, applied, true);
+                    try { db.finish(full, applied, true); throw new AssertionError(); }
+                    catch (java.sql.SQLException expected) {}
+                    long expected = switch (kind) {
+                        case SEND -> applied ? 10 : 0;
+                        case CLAIM -> applied ? 6 : 10;
+                        case REFUND -> applied ? 0 : 10;
+                    };
+                    check(db.refundQueue().stream().mapToLong(Tx::units).sum() == expected);
+                    check(db.reviewQueue().isEmpty());
+                }
+            }
+        }
+        System.out.println("PASS duplicate debit/credit, invalid actors, retry/partial claim and 6 restart outcomes");
     }
 }
