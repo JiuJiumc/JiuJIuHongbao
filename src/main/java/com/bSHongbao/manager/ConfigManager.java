@@ -108,7 +108,7 @@ public class ConfigManager {
      * 获取消息并格式化
      */
     public String getMessage(String path) {
-        String message = config.getString(path, "提示暂不可用，请联系管理员。");
+        String message = config.getString(path, defaultMessage(path));
         return getPrefix() + ChatColor.translateAlternateColorCodes('&', message)
                 .replace("{min}", getMinTotalAmount().stripTrailingZeros().toPlainString())
                 .replace("{max}", String.valueOf(getMaxPacketCount()));
@@ -134,7 +134,7 @@ public class ConfigManager {
      * 获取原始消息（不带前缀）
      */
     public String getRawMessage(String path) {
-        String message = config.getString(path, "提示暂不可用，请联系管理员。");
+        String message = config.getString(path, defaultMessage(path));
         return ChatColor.translateAlternateColorCodes('&', message);
     }
     
@@ -142,14 +142,15 @@ public class ConfigManager {
      * 获取物品材质
      */
     public String getItemMaterial(String path) {
-        return config.getString(path, "STONE");
+        return config.getString(path, "items.item-packet.material".equals(path) ? "CHEST" : "STONE");
     }
     
     /**
      * 获取物品名称
      */
     public String getItemName(String path) {
-        String name = config.getString(path, "Unknown Item");
+        String fallback = "items.item-packet.name".equals(path) ? "&b&l物品红包" : "Unknown Item";
+        String name = config.getString(path, fallback);
         return ChatColor.translateAlternateColorCodes('&', name);
     }
     
@@ -158,6 +159,9 @@ public class ConfigManager {
      */
     public String[] getItemLore(String path) {
         java.util.List<String> loreList = config.getStringList(path);
+        if (loreList.isEmpty() && "items.item-packet.lore".equals(path)) {
+            loreList = java.util.List.of("&7发送当前主手的整组物品", "&7领取时直接放入背包", "", "&e点击选择");
+        }
         String[] lore = new String[loreList.size()];
         
         for (int i = 0; i < loreList.size(); i++) {
@@ -166,12 +170,33 @@ public class ConfigManager {
         
         return lore;
     }
+
+    private String defaultMessage(String path) {
+        return switch (path) {
+            case "messages.chat.item-packet-sent" -> "&f{player} &7发了物品红包 &f{item} × {amount} &7/ {count} 份  &e[拆红包]";
+            case "messages.chat.item-hover" -> "&e点击领取 &f{player} &e的物品红包。每人限领一份。";
+            case "messages.chat.item-packet-claimed" -> "&e{claimer} &7领取了 {sender} 的物品红包 &f{item} × {amount}";
+            case "messages.chat.item-packet-expired" -> "&7未领取的物品红包已退回，共 &f{item} × {amount}。";
+            case "messages.errors.item-disabled" -> "&7物品红包功能暂未启用。";
+            case "messages.errors.no-item" -> "&7请先把要发送的物品放在主手。";
+            case "messages.errors.item-count" -> "&7物品红包份数需要是正整数，且不能超过主手物品数量。";
+            case "messages.errors.item-no-space" -> "&7领取失败，你的背包没有足够空间，物品未被扣除。";
+            case "messages.success.item-packet-created" -> "&a物品红包已发出 &8· &f{item} &7× &e{amount} &7，共 &e{count} &7份。";
+            case "messages.success.item-packet-claimed" -> "&7已领取 &f{item} &7× &e{amount}";
+            case "messages.prompts.enter-item-count" -> "&f请输入主手物品分成几份？每份至少1个，不能超过主手数量。";
+            default -> "提示暂不可用，请联系管理员。";
+        };
+    }
     
     /**
      * 获取物品槽位
      */
     public int getItemSlot(String path) {
-        return config.getInt(path, 0);
+        return config.getInt(path, "items.item-packet.slot".equals(path) ? 13 : 0);
+    }
+
+    public boolean itemPacketsEnabled() {
+        return config.getBoolean("redpacket.item-packets.enabled", true);
     }
     
     /**
@@ -224,7 +249,10 @@ public class ConfigManager {
         
         int normal = getItemSlot("items.normal-packet.slot");
         int lucky = getItemSlot("items.lucky-packet.slot");
-        return valid && normal >= 0 && normal < 27 && lucky >= 0 && lucky < 27 && normal != lucky
+        int item = getItemSlot("items.item-packet.slot");
+        boolean itemValid = !itemPacketsEnabled() || (item >= 0 && item < 27 && normal != item && lucky != item);
+        return valid && normal >= 0 && normal < 27 && lucky >= 0 && lucky < 27
+            && normal != lucky && itemValid
             && getMaxPacketCount() <= 500 && getExpirationMinutes() <= 10080;
     }
 }

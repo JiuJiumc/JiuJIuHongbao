@@ -1,9 +1,11 @@
 package com.bSHongbao.manager;
 
 import com.bSHongbao.JiuJIuHongbao;
+import com.bSHongbao.model.ItemRedPacket;
 import com.bSHongbao.model.RedPacket;
 import java.math.BigDecimal;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
@@ -15,6 +17,10 @@ public class ChatManager {
         plugin.getServer().sendMessage(announcement(packet));
     }
 
+    public void broadcastItemRedPacket(ItemRedPacket packet) {
+        plugin.getServer().sendMessage(itemAnnouncement(packet));
+    }
+
     public net.kyori.adventure.text.Component announcement(RedPacket packet) {
         var text = LegacyComponentSerializer.legacySection();
         String msg = plugin.getConfigManager().getMessage("messages.chat.packet-sent",
@@ -24,11 +30,41 @@ public class ChatManager {
             .clickEvent(ClickEvent.runCommand("/jiujiuhongbao_claim " + packet.getId()));
     }
 
+    public net.kyori.adventure.text.Component itemAnnouncement(ItemRedPacket packet) {
+        var text = LegacyComponentSerializer.legacySection();
+        String msg = plugin.getConfigManager().getMessage("messages.chat.item-packet-sent",
+                "{player}", packet.getSenderName(), "{item}", packet.getItemDisplayName(),
+                "{amount}", String.valueOf(packet.getTotalItems()), "{count}", String.valueOf(packet.getTotalCount()));
+        return plugin.getConfigManager().render(msg)
+                .hoverEvent(text.deserialize(plugin.getConfigManager().getRawMessage("messages.chat.item-hover")
+                        .replace("{player}", packet.getSenderName())))
+                .clickEvent(ClickEvent.runCommand("/jiujiuhongbao_claim " + packet.getId()));
+    }
+
     public boolean handleClaimCommand(Player player, String id) {
         var config = plugin.getConfigManager();
         var manager = plugin.getRedPacketManager();
         var packet = manager.getRedPacket(id);
+        var itemPacket = manager.getItemRedPacket(id);
         String uuid = player.getUniqueId().toString();
+        if (packet == null && itemPacket != null) {
+            if (itemPacket.isExpired() || uuid.equals(itemPacket.getSenderId())) {
+                player.sendMessage(plugin.getConfigManager().render(
+                        uuid.equals(itemPacket.getSenderId()) ? config.getMessage("messages.errors.self")
+                                : config.getMessage("messages.errors.packet-not-found")));
+                return true;
+            }
+            var result = manager.claimItem(player, itemPacket, uuid);
+            switch (result) {
+                case SUCCESS -> { }
+                case NO_SPACE -> player.sendMessage(plugin.getConfigManager().render(
+                        config.getMessage("messages.errors.item-no-space")));
+                case NOT_AVAILABLE -> player.sendMessage(plugin.getConfigManager().render(
+                        config.getMessage(itemPacket.getRemainingCount() == 0
+                                ? "messages.errors.packet-not-found" : "messages.errors.already-claimed")));
+            }
+            return true;
+        }
         if (packet == null || packet.isExpired()
                 || (packet.getSenderId().startsWith("system:") && !packet.getSenderId().equals("system:" + uuid))) {
             player.sendMessage(plugin.getConfigManager().render(config.getMessage("messages.errors.packet-not-found")));
@@ -53,6 +89,19 @@ public class ChatManager {
         player.sendMessage(plugin.getConfigManager().render(config.getMessage("messages.success.packet-claimed", "{sender}", packet.getSenderName(), "{amount}", amount.toPlainString())));
     }
 
+    public void itemClaimed(Player player, ItemRedPacket packet, int amount) {
+        player.sendMessage(plugin.getConfigManager().render(configMessage(
+                "messages.success.item-packet-claimed", "{item}", packet.getItemDisplayName(),
+                "{amount}", String.valueOf(amount))));
+    }
+
+    public void announceItemClaim(String claimer, ItemRedPacket packet, int amount) {
+        plugin.getServer().sendMessage(plugin.getConfigManager().render(configMessage(
+                "messages.chat.item-packet-claimed", "{claimer}", claimer,
+                "{sender}", packet.getSenderName(), "{item}", packet.getItemDisplayName(),
+                "{amount}", String.valueOf(amount))));
+    }
+
     public void announceClaim(String name, RedPacket packet, BigDecimal amount, RedPacket.Winner winner) {
         var config = plugin.getConfigManager();
         if (!config.broadcastClaims()) return;
@@ -69,5 +118,17 @@ public class ChatManager {
     public void sendExpirationNotice(Player player, BigDecimal refund) {
         player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.chat.packet-expired",
             "{amount}", refund.toPlainString())));
+    }
+
+    public void sendItemExpirationNotice(Player player, ItemStack refund) {
+        String item = refund.getItemMeta() != null && refund.getItemMeta().hasDisplayName()
+                ? refund.getItemMeta().getDisplayName() : refund.getType().name();
+        player.sendMessage(plugin.getConfigManager().render(configMessage(
+                "messages.chat.item-packet-expired", "{item}", item,
+                "{amount}", String.valueOf(refund.getAmount()))));
+    }
+
+    private String configMessage(String path, String... replacements) {
+        return plugin.getConfigManager().getMessage(path, replacements);
     }
 }

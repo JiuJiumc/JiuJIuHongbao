@@ -1,4 +1,4 @@
-# JiuJIuHongbao 2.1.7
+# JiuJIuHongbao 2.1.8
 
 拼手气红包全部到账后公布一位手气王，同额按成功结算顺序。存在待核账领取时不评选。
 
@@ -12,3 +12,5 @@
 使用服务端 SQLite 驱动。构建检查另需 libraries 中的 sqlite-jdbc 3.53.2.0 和 slf4j-api 2.0.18。
 账本 ledger.db 保存未领余额和结算前预留，重启后未领余额退给发件人。自动导入一次旧 refunds.txt。旧 refunds.loaded 请人工核验，勿直接回放。
 控制台 hb review [页码] 每页显示 10 条待核账交易，默认第一页，处理记录后重新查询。退款按轮次依次尝试，明确失败的记录排到队尾，金额单位为J点。查经济流水确认后用 hb review <交易ID> applied 或 failed 分别表示原操作已生效或未生效。
+
+物品红包：打开 /hb 后选择“物品红包”，输入份数即可把主手整组物品平均拆分发出。领取时在玩家实体线程内放入背包，背包空间不足会回滚本次领取；过期、正常停服或重载时未领取物品进入 item-refunds.yml，发件人上线且背包有空间后自动退回。相关按钮、消息和开关位于 config.yml 的 items.item-packet、redpacket.item-packets 和 messages.*.item-*。

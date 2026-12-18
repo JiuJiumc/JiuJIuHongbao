@@ -17,7 +17,7 @@ public class RedPacket {
     private final int totalCount;
     private final long createTime;
     private final long expireTime;
-    private final List<BigDecimal> amounts;
+    private final Deque<BigDecimal> amounts;
     private final Map<String, BigDecimal> claimedPlayers;
     private boolean expired;
     
@@ -33,7 +33,7 @@ public class RedPacket {
         this.totalCount = totalCount;
         this.createTime = System.currentTimeMillis();
         this.expireTime = this.createTime + (expireTimeMinutes * 60 * 1000);
-        this.amounts = new ArrayList<>();
+        List<BigDecimal> generated = new ArrayList<>();
         this.claimedPlayers = new HashMap<>();
         this.expired = false;
         
@@ -46,20 +46,19 @@ public class RedPacket {
                 long ceiling = Math.min(2 * share, units - floor * (left - 1));
                 share = java.util.concurrent.ThreadLocalRandom.current().nextLong(floor, ceiling + 1);
             }
-            amounts.add(BigDecimal.valueOf(share, scale));
+            generated.add(BigDecimal.valueOf(share, scale));
             units -= share;
         }
-        if (type == RedPacketType.LUCKY) Collections.shuffle(amounts);
+        if (type == RedPacketType.LUCKY) Collections.shuffle(generated);
+        this.amounts = new ArrayDeque<>(generated);
     }
 
     private final Set<String> pending = new HashSet<>();
-    private int cursor;
-
     public synchronized BigDecimal claim(String playerId) {
         if (isExpired() || senderId.equals(playerId) || claimedPlayers.containsKey(playerId)
                 || (senderId.startsWith("system:") && !senderId.equals("system:" + playerId))
-                || cursor == totalCount) return null;
-        BigDecimal amount = amounts.get(cursor++);
+                || amounts.isEmpty()) return null;
+        BigDecimal amount = amounts.removeFirst();
         claimedPlayers.put(playerId, amount);
         pending.add(playerId);
         return amount;
@@ -82,7 +81,10 @@ public class RedPacket {
 
     public synchronized void settle(String playerId, boolean paid) {
         if (!pending.remove(playerId)) throw new IllegalStateException();
-        if (!paid) amounts.set(--cursor, claimedPlayers.remove(playerId));
+        if (!paid) {
+            BigDecimal amount = claimedPlayers.remove(playerId);
+            if (amount != null) amounts.addLast(amount);
+        }
     }
 
     public synchronized boolean closeIfIdle() {
@@ -122,7 +124,7 @@ public class RedPacket {
      * 检查是否被领完
      */
     public synchronized boolean isFullyClaimed() {
-        return pending.isEmpty() && cursor == totalCount;
+        return pending.isEmpty() && amounts.isEmpty();
     }
     
     // Getters

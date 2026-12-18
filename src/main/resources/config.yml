@@ -21,6 +21,10 @@ redpacket:
   # 最小单个红包金额 Minimum single packet amount
   min-single-amount: 0.01
 
+  # 是否允许把主手整组物品发成物品红包
+  item-packets:
+    enabled: true
+
 # 数据库设置 Database Settings (暂未使用)
 database:
   # 数据保存类型 Data save type (file/mysql)
@@ -46,9 +50,13 @@ messages:
   chat:
     packet-sent: "&f{player} &7发了{type} &f{amount} {coin} &7/ {count} 份  &e[拆红包]"
     hover: "&e点击领取 &f{player} &e的{type}。每人限领一份。"
+    item-packet-sent: "&f{player} &7发了物品红包 &f{item} × {amount} &7/ {count} 份  &e[拆红包]"
+    item-hover: "&e点击领取 &f{player} &e的物品红包。每人限领一份。"
     packet-claimed: "&e{claimer} &7领取了 {sender} 的{type} &f{amount} {coin}"
+    item-packet-claimed: "&e{claimer} &7领取了 {sender} 的物品红包 &f{item} × {amount}"
     winner: "&6手气王 {winner} &7· {sender} 的拼手气红包 &f{amount} {coin}"
     packet-expired: "&7未领取的 &6{amount} &7{coin}已退回你的账户。"
+    item-packet-expired: "&7未领取的物品红包已退回，共 &f{item} × {amount}。"
   errors:
     no-permission: "&c你还没有使用此命令的权限。"
     economy: "&c暂时无法连接经济系统，请稍后再试。"
@@ -60,6 +68,10 @@ messages:
     already-claimed: "&7你已经领过这个红包啦，每人限领一份。"
     packet-not-found: "&7这个红包已领完或已过期。"
     self: "&7这是你发的红包，留给其他人拆吧。"
+    item-disabled: "&7物品红包功能暂未启用。"
+    no-item: "&7请先把要发送的物品放在主手。"
+    item-count: "&7物品红包份数需要是正整数，且不能超过主手物品数量。"
+    item-no-space: "&7领取失败，你的背包没有足够空间，物品未被扣除。"
     reload-error: "&c配置重载失败，已保留原设置。请检查控制台日志。"
     timeout: "&7输入已超时。输入 &e/hb &7重新发红包。"
     unknown: "&c到账结果待核实。&7请勿重复操作，联系管理员核账。"
@@ -70,12 +82,15 @@ messages:
     command: "&7没有这个用法。输入 &e/hb help &7查看帮助。"
   success:
     packet-created: "&a红包已发出 &8· &6{amount} &7{coin}，共 &e{count} &7份。"
+    item-packet-created: "&a物品红包已发出 &8· &f{item} &7× &e{amount} &7，共 &e{count} &7份。"
     packet-claimed: "&7已到账 &f{amount} {coin}"
+    item-packet-claimed: "&7已领取 &f{item} &7× &e{amount}"
     reload-success: "&a红包配置已更新。"
     cancelled: "&7已取消发红包，未扣款。"
   prompts:
     enter-amount: "&e1/2 &8· &f请输入{type}总金额，最低 &6{min} &f{coin}。"
     enter-count: "&e2/2 &8· &6{amount} &f{coin}分成几份？请输入 &e1～{max} &f的整数。"
+    enter-item-count: "&f请输入主手物品分成几份？每份至少1个，不能超过主手数量。"
     cancel-hint: "&8» &7输入 &e取消 &7或 &ecancel &7退出。"
 
 # 物品设置 Item Settings
@@ -101,6 +116,17 @@ items:
       - ""
       - "&e点击选择"
     slot: 15
+
+  # 主手物品红包 Item Red Packet
+  item-packet:
+    material: "CHEST"
+    name: "&b&l物品红包"
+    lore:
+      - "&7发送当前主手的整组物品"
+      - "&7领取时直接放入背包"
+      - ""
+      - "&e点击选择"
+    slot: 13
     
   # 装饰物品 Decoration Items
   decoration:

@@ -60,6 +60,12 @@ public class RedPacketGUI {
         ItemStack luckyPacket = createLuckyPacketItem();
         int luckySlot = plugin.getConfigManager().getItemSlot("items.lucky-packet.slot");
         inventory.setItem(luckySlot, luckyPacket);
+
+        if (plugin.getConfigManager().itemPacketsEnabled()) {
+            ItemStack itemPacket = createItemPacketItem();
+            int itemSlot = plugin.getConfigManager().getItemSlot("items.item-packet.slot");
+            inventory.setItem(itemSlot, itemPacket);
+        }
         
         if (!plugin.opening(player.getUniqueId())) return;
         try {
@@ -98,9 +104,11 @@ public class RedPacketGUI {
         // 填充除了红包选项位置外的所有槽位
         int normalSlot = plugin.getConfigManager().getItemSlot("items.normal-packet.slot");
         int luckySlot = plugin.getConfigManager().getItemSlot("items.lucky-packet.slot");
+        int itemSlot = plugin.getConfigManager().itemPacketsEnabled()
+                ? plugin.getConfigManager().getItemSlot("items.item-packet.slot") : -1;
         
         for (int i = 0; i < 27; i++) {
-            if (i != normalSlot && i != luckySlot) {
+            if (i != normalSlot && i != luckySlot && i != itemSlot) {
                 inventory.setItem(i, decoration);
             }
         }
@@ -157,6 +165,24 @@ public class RedPacketGUI {
         
         return item;
     }
+
+    private ItemStack createItemPacketItem() {
+        String materialName = plugin.getConfigManager().getItemMaterial("items.item-packet.material");
+        Material material;
+        try {
+            material = Material.valueOf(materialName.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            material = Material.CHEST;
+        }
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(plugin.getConfigManager().getItemName("items.item-packet.name"));
+            meta.setLore(Arrays.asList(plugin.getConfigManager().getItemLore("items.item-packet.lore")));
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
     
     /**
      * 处理GUI点击事件
@@ -175,6 +201,9 @@ public class RedPacketGUI {
         } else if (slot == luckySlot) {
             // 点击拼手气红包
             startRedPacketCreation(player, RedPacket.RedPacketType.LUCKY);
+        } else if (plugin.getConfigManager().itemPacketsEnabled()
+                && slot == plugin.getConfigManager().getItemSlot("items.item-packet.slot")) {
+            startItemPacketCreation(player);
         }
         
         player.closeInventory();
@@ -201,6 +230,26 @@ public class RedPacketGUI {
             plugin.getLogger().info("Started " + type.name() + " red packet creation for player: " + player.getName());
         }
     }
+
+    private void startItemPacketCreation(Player player) {
+        if (!plugin.getConfigManager().itemPacketsEnabled()) {
+            player.sendMessage(plugin.getConfigManager().render(
+                    plugin.getConfigManager().getMessage("messages.errors.item-disabled")));
+            return;
+        }
+        ItemStack held = player.getInventory().getItemInMainHand();
+        if (held == null || held.getType() == Material.AIR || held.getAmount() <= 0) {
+            player.sendMessage(plugin.getConfigManager().render(
+                    plugin.getConfigManager().getMessage("messages.errors.no-item")));
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        creationSessions.put(playerId, RedPacketCreationSession.item());
+        player.sendMessage(plugin.getConfigManager().render(
+                plugin.getConfigManager().getMessage("messages.prompts.enter-item-count")));
+        player.sendMessage(plugin.getConfigManager().render(
+                plugin.getConfigManager().getRawMessage("messages.prompts.cancel-hint")));
+    }
     
     /**
      * 处理聊天输入
@@ -224,6 +273,8 @@ public class RedPacketGUI {
             return handleAmountInput(player, session, message);
         } else if (session.getStep() == RedPacketCreationSession.Step.WAITING_FOR_COUNT) {
             return handleCountInput(player, session, message);
+        } else if (session.getStep() == RedPacketCreationSession.Step.WAITING_FOR_ITEM_COUNT) {
+            return handleItemCountInput(player, session, message);
         }
         
         return false;
@@ -295,6 +346,24 @@ public class RedPacketGUI {
         
         return true;
     }
+
+    private boolean handleItemCountInput(Player player, RedPacketCreationSession session, String message) {
+        Integer count = plugin.getEconomyManager().parseCount(message.trim());
+        ItemStack held = player.getInventory().getItemInMainHand();
+        if (count == null || held == null || held.getType() == Material.AIR
+                || count > held.getAmount()) {
+            player.sendMessage(plugin.getConfigManager().render(
+                    plugin.getConfigManager().getMessage("messages.errors.item-count")));
+            return true;
+        }
+        try {
+            if (creationSessions.get(player.getUniqueId()) == session)
+                completeItemPacketCreation(player, count);
+        } finally {
+            creationSessions.remove(player.getUniqueId(), session);
+        }
+        return true;
+    }
     
     /**
      * 完成红包创建
@@ -305,6 +374,11 @@ public class RedPacketGUI {
         
         if (!player.hasPermission("bshongbao.use")) return;
         plugin.getRedPacketManager().send(player, type, amount, count);
+    }
+
+    private void completeItemPacketCreation(Player player, int count) {
+        if (!player.hasPermission("bshongbao.use")) return;
+        plugin.getRedPacketManager().sendItem(player, count);
     }
     
     /**

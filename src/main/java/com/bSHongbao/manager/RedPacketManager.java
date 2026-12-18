@@ -1,12 +1,18 @@
 package com.bSHongbao.manager;
 
 import com.bSHongbao.JiuJIuHongbao;
+import com.bSHongbao.model.ItemRedPacket;
 import com.bSHongbao.model.RedPacket;
 import com.bSHongbao.util.SchedulerCompat;
 import com.bSHongbao.manager.Ledger.*;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.configuration.file.YamlConfiguration;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
@@ -14,15 +20,26 @@ import java.util.function.Consumer;
 public final class RedPacketManager {
     private final JiuJIuHongbao plugin;
     private final Map<String, RedPacket> active = new ConcurrentHashMap<>();
+    private final Map<String, ItemRedPacket> itemActive = new ConcurrentHashMap<>();
     private final LinkedHashMap<String, Tx> refunds = new LinkedHashMap<>();
+    private final LinkedHashMap<String, ItemRefund> itemRefunds = new LinkedHashMap<>();
     private final Map<String, Tx> review = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Set<String> busy = ConcurrentHashMap.newKeySet();
     private final Ledger ledger;
     private final ThreadPoolExecutor io = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(1024), Thread.ofPlatform().daemon().name("Hongbao-ledger").factory());
     private final Map<String, Operation> waiting = new HashMap<>();
+    private final Path itemRefundFile;
     private volatile boolean stopping, broken;
     private int running, creating;
+
+    private record ItemRefund(String owner, ItemStack stack) {
+        private ItemRefund {
+            stack = stack.clone();
+        }
+    }
+
+    public enum ItemClaimResult { SUCCESS, NOT_AVAILABLE, NO_SPACE }
 
     public RedPacketManager(JiuJIuHongbao plugin) {
         this.plugin = plugin;
@@ -30,10 +47,53 @@ public final class RedPacketManager {
             ledger = new Ledger(plugin.getDataFolder().toPath());
             for (Tx row : ledger.balances()) refunds.put(row.packet(), row);
             review.putAll(ledger.pending());
+            itemRefundFile = plugin.getDataFolder().toPath().resolve("item-refunds.yml");
+            loadItemRefunds();
             plugin.getLogger().info("Ledger refunds=" + refunds.size() + " review=" + review.size());
             if (plugin.getDataFolder().toPath().resolve("refunds.loaded").toFile().exists())
                 plugin.getLogger().warning("Legacy refunds.loaded requires manual verification. Do not replay.");
         } catch (Exception e) { throw new IllegalStateException("Cannot open ledger", e); }
+    }
+
+    private synchronized void loadItemRefunds() {
+        if (!Files.isRegularFile(itemRefundFile)) return;
+        try {
+            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(itemRefundFile.toFile());
+            var section = yaml.getConfigurationSection("refunds");
+            if (section == null) return;
+            for (String id : section.getKeys(false)) {
+                String owner = section.getString(id + ".owner");
+                ItemStack stack = section.getItemStack(id + ".item");
+                if (owner != null && stack != null && !stack.getType().isAir() && stack.getAmount() > 0)
+                    itemRefunds.put(id, new ItemRefund(owner, stack));
+            }
+            if (!itemRefunds.isEmpty()) plugin.getLogger().info("Item refunds=" + itemRefunds.size());
+        } catch (Exception e) {
+            plugin.getLogger().severe("无法读取物品红包退款文件: " + e);
+        }
+    }
+
+    private void persistItemRefundsAsync() {
+        Map<String, ItemRefund> snapshot;
+        synchronized (this) { snapshot = new LinkedHashMap<>(itemRefunds); }
+        try {
+            io.execute(() -> {
+                try {
+                    YamlConfiguration yaml = new YamlConfiguration();
+                    for (var entry : snapshot.entrySet()) {
+                        String path = "refunds." + entry.getKey();
+                        yaml.set(path + ".owner", entry.getValue().owner());
+                        yaml.set(path + ".item", entry.getValue().stack());
+                    }
+                    Files.createDirectories(itemRefundFile.getParent());
+                    yaml.save(itemRefundFile.toFile());
+                } catch (Exception e) {
+                    plugin.getLogger().severe("无法保存物品红包退款文件: " + e);
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+            plugin.getLogger().warning("物品红包退款文件未能排队保存，重启前请检查运行状态。");
+        }
     }
 
     public synchronized void gift(Player target) {
@@ -41,7 +101,7 @@ public final class RedPacketManager {
         String owner = "system:" + target.getUniqueId();
         if (broken || stopping || !target.isOnline() || !target.hasPermission("bshongbao.use")
                 || !plugin.getEconomyManager().isEconomyEnabled()
-                || active.size() + creating >= config.capacity() || review.size() >= 10000
+                || active.size() + itemActive.size() + creating >= config.capacity() || review.size() >= 10000
                 || active.values().stream().anyMatch(p -> owner.equals(p.getSenderId()))) {
             plugin.getLogger().warning("未发放，请检查玩家状态、权限、经济及已有系统红包。");
             return;
@@ -73,10 +133,79 @@ public final class RedPacketManager {
             player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.busy")));
     }
 
+    public synchronized void sendItem(Player player, int count) {
+        var config = plugin.getConfigManager();
+        if (!config.itemPacketsEnabled()) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.item-disabled")));
+            return;
+        }
+        ItemStack held = player.getInventory().getItemInMainHand();
+        if (held == null || held.getType().isAir() || held.getAmount() <= 0) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.no-item")));
+            return;
+        }
+        if (count < 1 || count > held.getAmount() || count > config.getMaxPacketCount()) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.item-count")));
+            return;
+        }
+        if (active.size() + itemActive.size() >= config.capacity() || review.size() >= 10000) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.busy")));
+            return;
+        }
+        ItemRedPacket packet;
+        try {
+            packet = new ItemRedPacket(player.getUniqueId().toString(), player.getName(), held,
+                    count, config.getExpirationMinutes());
+        } catch (RuntimeException e) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.item-count")));
+            return;
+        }
+        player.getInventory().setItemInMainHand(new ItemStack(org.bukkit.Material.AIR));
+        itemActive.put(packet.getId(), packet);
+        SchedulerCompat.runGlobal(plugin, () -> plugin.getChatManager().broadcastItemRedPacket(packet));
+        player.sendMessage(config.render(config.getMessage("messages.success.item-packet-created",
+                "{item}", packet.getItemDisplayName(), "{amount}", String.valueOf(packet.getTotalItems()),
+                "{count}", String.valueOf(packet.getTotalCount()))));
+    }
+
     public RedPacket getRedPacket(String id) { return active.get(id); }
-    public int getActivePacketCount() { return active.size(); }
+    public ItemRedPacket getItemRedPacket(String id) { return itemActive.get(id); }
+    public int getActivePacketCount() { return active.size() + itemActive.size(); }
     public synchronized int getPendingRefundCount(String id) {
-        return (int) refunds.values().stream().filter(t -> t.owner().equals(id)).count();
+        return (int) refunds.values().stream().filter(t -> t.owner().equals(id)).count()
+                + (int) itemRefunds.values().stream().filter(t -> t.owner().equals(id)).count();
+    }
+
+    public synchronized ItemClaimResult claimItem(Player player, ItemRedPacket packet, String actor) {
+        ItemStack reward = packet.claim(actor);
+        if (reward == null) return ItemClaimResult.NOT_AVAILABLE;
+        ItemStack[] before = cloneContents(player.getInventory());
+        try {
+            Map<Integer, ItemStack> leftovers = player.getInventory().addItem(reward);
+            if (!leftovers.isEmpty()) {
+                player.getInventory().setContents(before);
+                packet.settle(actor, false);
+                return ItemClaimResult.NO_SPACE;
+            }
+        } catch (RuntimeException e) {
+            player.getInventory().setContents(before);
+            packet.settle(actor, false);
+            plugin.getLogger().warning("Item claim failed for " + actor + ": " + e);
+            return ItemClaimResult.NO_SPACE;
+        }
+        packet.settle(actor, true);
+        if (packet.isFullyClaimed()) itemActive.remove(packet.getId(), packet);
+        plugin.getChatManager().itemClaimed(player, packet, reward.getAmount());
+        if (plugin.getConfigManager().broadcastClaims())
+            SchedulerCompat.runGlobal(plugin, () -> plugin.getChatManager().announceItemClaim(player.getName(), packet, reward.getAmount()));
+        return ItemClaimResult.SUCCESS;
+    }
+
+    private static ItemStack[] cloneContents(Inventory inventory) {
+        ItemStack[] contents = inventory.getContents();
+        for (int i = 0; i < contents.length; i++)
+            if (contents[i] != null) contents[i] = contents[i].clone();
+        return contents;
     }
 
     public void claim(Player player, RedPacket packet, String actor, BigDecimal amount) {
@@ -93,8 +222,8 @@ public final class RedPacketManager {
     private synchronized boolean submit(Operation op) {
         Tx t = op.tx;
         if (broken || stopping || busy.size() >= 256 || review.size() >= 10000) return false;
-        if (t.kind() == Kind.SEND && (active.size() + creating >= plugin.getConfigManager().capacity()
-                || active.size() + refunds.size() + creating >= 10000)) return false;
+        if (t.kind() == Kind.SEND && (active.size() + itemActive.size() + creating >= plugin.getConfigManager().capacity()
+                || active.size() + itemActive.size() + refunds.size() + itemRefunds.size() + creating >= 10000)) return false;
         if (t.kind() == Kind.REFUND && refunds.get(t.packet()) != t) return false;
         if (!busy.add(t.actor())) return false;
         // Only rotate accepted work. A failed payout keeps its place at the tail.
@@ -235,6 +364,14 @@ public final class RedPacketManager {
                 active.remove(p.getId(), p);
             }
         });
+        itemActive.values().forEach(p -> {
+            if (p.isExpired() && p.closeIfIdle()) {
+                ItemStack rest = p.getRemainingStack();
+                itemActive.remove(p.getId(), p);
+                if (rest != null) enqueueItemRefund(p.getId(), p.getSenderId(), rest);
+            }
+        });
+        processOnlineItemRefunds();
         for (Tx t : heads()) {
             if (!busy.contains(t.actor()) && Bukkit.getPlayer(UUID.fromString(t.actor())) != null)
                 submit(new Operation(t, null));
@@ -243,6 +380,51 @@ public final class RedPacketManager {
 
     private synchronized void enqueue(Tx t) {
         refunds.put(t.packet(), t);
+    }
+
+    private synchronized void enqueueItemRefund(String packetId, String owner, ItemStack stack) {
+        itemRefunds.put(packetId, new ItemRefund(owner, stack));
+        persistItemRefundsAsync();
+    }
+
+    private void processOnlineItemRefunds() {
+        if (stopping) return;
+        List<String> owners;
+        synchronized (this) {
+            owners = itemRefunds.values().stream().map(ItemRefund::owner).distinct().toList();
+        }
+        for (String owner : owners) {
+            Player player;
+            try { player = Bukkit.getPlayer(UUID.fromString(owner)); }
+            catch (IllegalArgumentException ignored) { continue; }
+            if (player != null) {
+                SchedulerCompat.runEntityTask(plugin, player, () -> processItemRefund(player), null);
+            }
+        }
+    }
+
+    public synchronized void processItemRefund(Player player) {
+        if (stopping) return;
+        String owner = player.getUniqueId().toString();
+        String packetId;
+        ItemRefund refund;
+        var entry = itemRefunds.entrySet().stream()
+                .filter(e -> e.getValue().owner().equals(owner)).findFirst().orElse(null);
+        if (entry == null) return;
+        packetId = entry.getKey();
+        refund = entry.getValue();
+        ItemStack[] before = cloneContents(player.getInventory());
+        try {
+            if (!player.getInventory().addItem(refund.stack().clone()).isEmpty()) {
+                player.getInventory().setContents(before);
+                return;
+            }
+        } catch (RuntimeException e) {
+            player.getInventory().setContents(before);
+            return;
+        }
+        if (itemRefunds.remove(packetId, refund)) persistItemRefundsAsync();
+        plugin.getChatManager().sendItemExpirationNotice(player, refund.stack());
     }
 
     private synchronized Collection<Tx> heads() {
@@ -258,6 +440,7 @@ public final class RedPacketManager {
             first = refunds.values().stream().filter(t -> t.actor().equals(id)).findFirst().orElse(null);
         }
         if (first != null) submit(new Operation(first, null));
+        processItemRefund(player);
     }
 
     public void reconcile(String[] args, Consumer<String> log) {
@@ -315,15 +498,16 @@ public final class RedPacketManager {
     }
 
     public synchronized boolean pauseIfIdle() {
-        if (!busy.isEmpty() || !active.isEmpty() || running != 0 || creating != 0
+        if (!busy.isEmpty() || !active.isEmpty() || !itemActive.isEmpty() || running != 0 || creating != 0
                 || !waiting.isEmpty() || !io.getQueue().isEmpty() || io.getActiveCount() != 0) return false;
         stopping = true;
         return true;
     }
 
     public void processAllRefunds() {
+        synchronized (this) { stopping = true; }
+        closeItemPacketsForShutdown();
         synchronized (this) {
-            stopping = true;
             for (Operation op : List.copyOf(waiting.values())) cancel(op);
             long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
             while (running > 0 && System.nanoTime() < end) {
@@ -341,5 +525,14 @@ public final class RedPacketManager {
             if (!io.awaitTermination(5, TimeUnit.SECONDS))
                 plugin.getLogger().severe("Ledger still draining. Verify pending transactions on restart.");
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    private synchronized void closeItemPacketsForShutdown() {
+        for (ItemRedPacket packet : List.copyOf(itemActive.values())) {
+            if (!packet.closeIfIdle()) continue;
+            ItemStack rest = packet.getRemainingStack();
+            itemActive.remove(packet.getId(), packet);
+            if (rest != null) enqueueItemRefund(packet.getId(), packet.getSenderId(), rest);
+        }
     }
 }

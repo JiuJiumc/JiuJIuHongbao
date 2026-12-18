@@ -10,14 +10,24 @@ import java.math.BigDecimal;
  */
 public class RedPacketCreationSession {
     private final RedPacket.RedPacketType type;
+    private final boolean item;
     private final long createTime;
     private volatile Step step;
     private BigDecimal amount;
     
     public RedPacketCreationSession(RedPacket.RedPacketType type) {
+        this(type, false);
+    }
+
+    private RedPacketCreationSession(RedPacket.RedPacketType type, boolean item) {
         this.type = type;
+        this.item = item;
         this.createTime = System.currentTimeMillis();
-        this.step = Step.WAITING_FOR_AMOUNT;
+        this.step = item ? Step.WAITING_FOR_ITEM_COUNT : Step.WAITING_FOR_AMOUNT;
+    }
+
+    public static RedPacketCreationSession item() {
+        return new RedPacketCreationSession(null, true);
     }
     
     /**
@@ -26,12 +36,17 @@ public class RedPacketCreationSession {
     public enum Step {
         WAITING_FOR_AMOUNT,
         WAITING_FOR_COUNT,
+        WAITING_FOR_ITEM_COUNT,
         COMPLETED
     }
     
     // Getters and Setters
     public RedPacket.RedPacketType getType() {
         return type;
+    }
+
+    public boolean isItem() {
+        return item;
     }
     
     public long getCreateTime() {
