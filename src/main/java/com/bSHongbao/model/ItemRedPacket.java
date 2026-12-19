@@ -1,6 +1,8 @@
 package com.bSHongbao.model;
 
 import com.bSHongbao.manager.Ledger.Payload;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -20,7 +22,7 @@ public final class ItemRedPacket {
     private final String senderId;
     private final String senderName;
     private final Payload template;
-    private final String displayName;
+    private final Component displayName;
     private final int totalItems;
     private final int totalCount;
     private final long createTime = System.currentTimeMillis();
@@ -32,6 +34,12 @@ public final class ItemRedPacket {
 
     public ItemRedPacket(String senderId, String senderName, Payload template, String displayName,
                          int totalItems, int totalCount, long expireTimeMinutes) {
+        this(senderId, senderName, template, totalItems, totalCount, expireTimeMinutes,
+                displayName == null ? null : Component.text(displayName));
+    }
+
+    public ItemRedPacket(String senderId, String senderName, Payload template, int totalItems,
+                         int totalCount, long expireTimeMinutes, Component displayName) {
         if (template == null || totalCount < 1 || totalCount > totalItems || totalCount > 500
                 || expireTimeMinutes <= 0 || expireTimeMinutes > 10080) {
             throw new IllegalArgumentException("Invalid item packet");
@@ -99,7 +107,10 @@ public final class ItemRedPacket {
         return new HashMap<>(claimedPlayers);
     }
 
-    public String getItemDisplayName() { return displayName; }
+    public Component getItemLabel() { return displayName; }
+    public String getItemDisplayName() {
+        return displayName == null ? null : PlainTextComponentSerializer.plainText().serialize(displayName);
+    }
 
     public String getId() { return id; }
     public String getSenderId() { return senderId; }

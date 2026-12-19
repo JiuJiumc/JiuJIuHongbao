@@ -138,8 +138,8 @@ public final class RedPacketManager {
         ItemRedPacket packet;
         try {
             packet = new ItemRedPacket(player.getUniqueId().toString(), player.getName(),
-                    ItemDelivery.snapshot(held), ItemDelivery.name(held), held.getAmount(),
-                    count, config.getExpirationMinutes());
+                    ItemDelivery.snapshot(held), held.getAmount(), count, config.getExpirationMinutes(),
+                    ItemDelivery.label(held));
         } catch (RuntimeException e) {
             player.sendMessage(config.render(config.getMessage("messages.errors.item-invalid")));
             return;

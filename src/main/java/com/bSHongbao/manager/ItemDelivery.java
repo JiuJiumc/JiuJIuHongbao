@@ -1,6 +1,7 @@
 package com.bSHongbao.manager;
 
 import com.bSHongbao.manager.Ledger.Payload;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -31,16 +32,17 @@ public final class ItemDelivery {
         return stack;
     }
 
-    public static String name(ItemStack stack) {
+    public static Component label(ItemStack stack) {
         var meta = stack.getItemMeta();
-        var custom = meta == null ? null : meta.hasCustomName() ? meta.customName() : meta.itemName();
-        if (custom != null) {
-            String plain = PlainTextComponentSerializer.plainText().serialize(custom)
-                    .replaceAll("[\\p{Cntrl}§]", "").strip();
-            if (!plain.isEmpty()) return plain.substring(0, plain.offsetByCodePoints(0, Math.min(64, plain.codePointCount(0, plain.length()))));
-        }
-        // A null name tells chat to use the client's translation for the vanilla material.
-        return null;
+        if (meta == null) return null;
+        var custom = meta.hasCustomName() ? ItemLabel.from(meta.customName()) : null;
+        return custom != null ? custom : ItemLabel.from(meta.itemName());
+    }
+
+    // Plain-text compatibility accessor. Chat must retain the translatable component.
+    public static String name(ItemStack stack) {
+        var label = label(stack);
+        return label == null ? null : PlainTextComponentSerializer.plainText().serialize(label).strip();
     }
 
     public static boolean matches(int expectedSlot, ItemStack expected, int actualSlot, ItemStack actual) {

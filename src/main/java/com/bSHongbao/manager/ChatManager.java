@@ -33,7 +33,7 @@ public class ChatManager {
 
     public net.kyori.adventure.text.Component itemAnnouncement(ItemRedPacket packet) {
         var text = LegacyComponentSerializer.legacySection();
-        return itemMessage("messages.chat.item-packet-sent", packet.getItemDisplayName(), packet.getTemplate(),
+        return itemMessage("messages.chat.item-packet-sent", packet.getItemLabel(), packet.getTemplate(),
                 "{player}", packet.getSenderName(), "{amount}", String.valueOf(packet.getTotalItems()),
                 "{count}", String.valueOf(packet.getTotalCount()))
                 .hoverEvent(text.deserialize(plugin.getConfigManager().getRawMessage("messages.chat.item-hover")
@@ -91,28 +91,31 @@ public class ChatManager {
         player.sendMessage(plugin.getConfigManager().render(config.getMessage("messages.success.packet-claimed", "{sender}", packet.getSenderName(), "{amount}", amount.toPlainString())));
     }
 
-    private Component itemMessage(String path, String name, Ledger.Payload item, String... values) {
-        var config = plugin.getConfigManager();
+    private Component itemMessage(String path, Component name, Ledger.Payload item, String... values) {
+        return renderItem(plugin.getConfigManager(), path, name, item, values);
+    }
+
+    static Component renderItem(ConfigManager config, String path, Component name, Ledger.Payload item, String... values) {
         Component label = name == null
-                ? Component.translatable(Material.valueOf(item.material()).translationKey()) : Component.text(name);
+                ? Component.translatable(Material.valueOf(item.material()).translationKey()) : name;
         // Insert untrusted names last so they cannot replace amounts or currency icons.
         return config.render(config.getMessage(path, values))
                 .replaceText(b -> b.matchLiteral("{item}").replacement(label));
     }
 
     public void itemCreated(Player player, ItemRedPacket packet) {
-        player.sendMessage(itemMessage("messages.success.item-packet-created", packet.getItemDisplayName(),
+        player.sendMessage(itemMessage("messages.success.item-packet-created", packet.getItemLabel(),
                 packet.getTemplate(), "{amount}", String.valueOf(packet.getTotalItems()),
                 "{count}", String.valueOf(packet.getTotalCount())));
     }
 
     public void itemClaimed(Player player, ItemRedPacket packet, long amount) {
-        player.sendMessage(itemMessage("messages.success.item-packet-claimed", packet.getItemDisplayName(),
+        player.sendMessage(itemMessage("messages.success.item-packet-claimed", packet.getItemLabel(),
                 packet.getTemplate(), "{sender}", packet.getSenderName(), "{amount}", String.valueOf(amount)));
     }
 
     public void announceItemClaim(String claimer, ItemRedPacket packet, long amount) {
-        plugin.getServer().sendMessage(itemMessage("messages.chat.item-packet-claimed", packet.getItemDisplayName(),
+        plugin.getServer().sendMessage(itemMessage("messages.chat.item-packet-claimed", packet.getItemLabel(),
                 packet.getTemplate(), "{claimer}", claimer, "{sender}", packet.getSenderName(),
                 "{amount}", String.valueOf(amount)));
     }
@@ -136,7 +139,7 @@ public class ChatManager {
     }
 
     public void sendItemExpirationNotice(Player player, Ledger.Tx refund) {
-        String name = ItemDelivery.name(ItemDelivery.restore(refund.item(), refund.units()));
+        Component name = ItemDelivery.label(ItemDelivery.restore(refund.item(), refund.units()));
         player.sendMessage(itemMessage("messages.chat.item-packet-expired", name, refund.item(),
                 "{amount}", String.valueOf(refund.units())));
     }
