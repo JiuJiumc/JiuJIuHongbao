@@ -58,6 +58,13 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         
+        // The confirmation belongs to an existing item session, including when cancelling.
+        if (args.length == 3 && args[0].equalsIgnoreCase("itemconfirm")
+                && ("accept".equals(args[2]) || "cancel".equals(args[2]))) {
+            plugin.getRedPacketGUI().confirmItem(player, args[1], "accept".equals(args[2]));
+            return true;
+        }
+
         // 检查经济系统
         if (!plugin.getEconomyManager().isEconomyEnabled()) {
             player.sendMessage(plugin.getConfigManager().getMessage("messages.errors.economy"));

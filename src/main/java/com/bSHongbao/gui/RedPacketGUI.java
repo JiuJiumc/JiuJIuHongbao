@@ -11,7 +11,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.Arrays;
-import java.util.Map;
+import java.util.concurrent.ConcurrentMap;
 import java.util.UUID;
 
 /**
@@ -20,7 +20,7 @@ import java.util.UUID;
  */
 public class RedPacketGUI {
     private final JiuJIuHongbao plugin;
-    private final Map<UUID, RedPacketCreationSession> creationSessions;
+    private final ConcurrentMap<UUID, RedPacketCreationSession> creationSessions;
     
     public RedPacketGUI(JiuJIuHongbao plugin) {
         this.plugin = plugin;
@@ -273,8 +273,10 @@ public class RedPacketGUI {
         
         // 检查是否取消
         if ("cancel".equalsIgnoreCase(message.trim()) || "取消".equals(message.trim())) {
-            creationSessions.remove(playerId);
-            player.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.success.cancelled")));
+            if (!creationSessions.remove(playerId, session)) return true;
+            var config = plugin.getConfigManager();
+            player.sendMessage(config.render(config.getMessage(session.getType() == null
+                    ? "messages.success.item-cancelled" : "messages.success.cancelled")));
             return true;
         }
         
@@ -370,8 +372,16 @@ public class RedPacketGUI {
                     "{limit}", String.valueOf(Math.min(held.getAmount(), config.getMaxPacketCount())))));
             return true;
         }
-        if (creationSessions.remove(player.getUniqueId(), session))
-            completeItemPacketCreation(player, count);
+        var settings = config.snapshot();
+        if (!settings.itemPacketsEnabled() || player.isDead() || !player.hasPermission("bshongbao.use")) {
+            creationSessions.remove(player.getUniqueId(), session);
+            player.sendMessage(settings.render(settings.getMessage(!settings.itemPacketsEnabled()
+                    ? "messages.errors.item-disabled" : "messages.errors.item-confirm-expired")));
+            return true;
+        }
+        var pending = session.pending(count, settings.itemConfirmSeconds());
+        var prompt = com.bSHongbao.manager.ChatManager.itemAgreement(settings, held, pending.confirmation());
+        if (creationSessions.replace(player.getUniqueId(), session, pending)) player.sendMessage(prompt);
         return true;
     }
 
@@ -386,9 +396,24 @@ public class RedPacketGUI {
         plugin.getRedPacketManager().send(player, type, amount, count);
     }
 
-    private void completeItemPacketCreation(Player player, int count) {
-        if (!player.hasPermission("bshongbao.use")) return;
-        plugin.getRedPacketManager().sendItem(player, count);
+    public void confirmItem(Player player, String token, boolean accept) {
+        var config = plugin.getConfigManager();
+        var pending = RedPacketCreationSession.consume(creationSessions, player.getUniqueId(), token);
+        if (pending == null || !player.isOnline() || player.isDead()) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.item-confirm-expired")));
+        } else if (!accept) {
+            player.sendMessage(config.render(config.getMessage("messages.success.item-cancelled")));
+        } else if (!player.hasPermission("bshongbao.use")) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.no-permission")));
+        } else if (!pending.matches(player.getInventory().getHeldItemSlot(), player.getInventory().getItemInMainHand())) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.item-changed")));
+        } else {
+            plugin.getRedPacketManager().sendItem(player, pending.confirmation().count());
+        }
+    }
+
+    public void cancelItemSession(UUID id) {
+        creationSessions.computeIfPresent(id, (key, session) -> session.getType() == null ? null : session);
     }
     
     /**

@@ -8,7 +8,8 @@ import org.bukkit.entity.Player;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import com.bSHongbao.gui.RedPacketCreationSession.Confirmation;
+import org.bukkit.inventory.ItemStack;
 
 public class ChatManager {
     private final JiuJIuHongbao plugin;
@@ -23,21 +24,27 @@ public class ChatManager {
     }
 
     public net.kyori.adventure.text.Component announcement(RedPacket packet) {
-        var text = LegacyComponentSerializer.legacySection();
+        var config = plugin.getConfigManager();
         String msg = plugin.getConfigManager().getMessage("messages.chat.packet-sent",
             "{player}", packet.getSenderName(), "{amount}", packet.getTotalAmount().toPlainString(), "{count}", String.valueOf(packet.getTotalCount()), "{type}", packet.getType().getDisplayName());
         return plugin.getConfigManager().render(msg)
-            .hoverEvent(text.deserialize(plugin.getConfigManager().getRawMessage("messages.chat.hover").replace("{player}", packet.getSenderName()).replace("{type}", packet.getType().getDisplayName())))
+            .hoverEvent(config.render(config.getRawMessage("messages.chat.hover")
+                    .replace("{player}", packet.getSenderName()).replace("{type}", packet.getType().getDisplayName())
+                    .replace("{amount}", packet.getTotalAmount().toPlainString())
+                    .replace("{count}", String.valueOf(packet.getTotalCount()))))
             .clickEvent(ClickEvent.runCommand("/jiujiuhongbao_claim " + packet.getId()));
     }
 
     public net.kyori.adventure.text.Component itemAnnouncement(ItemRedPacket packet) {
-        var text = LegacyComponentSerializer.legacySection();
+        var config = plugin.getConfigManager();
+        Component hover = config.render(config.getRawMessage("messages.chat.item-hover")
+                .replace("{player}", packet.getSenderName())
+                .replace("{amount}", String.valueOf(packet.getTotalItems()))
+                .replace("{count}", String.valueOf(packet.getTotalCount())));
         return itemMessage("messages.chat.item-packet-sent", packet.getItemLabel(), packet.getTemplate(),
                 "{player}", packet.getSenderName(), "{amount}", String.valueOf(packet.getTotalItems()),
                 "{count}", String.valueOf(packet.getTotalCount()))
-                .hoverEvent(text.deserialize(plugin.getConfigManager().getRawMessage("messages.chat.item-hover")
-                        .replace("{player}", packet.getSenderName())))
+                .hoverEvent(insertLabel(hover, packet.getItemLabel(), packet.getTemplate().material()))
                 .clickEvent(ClickEvent.runCommand("/jiujiuhongbao_claim " + packet.getId()));
     }
 
@@ -96,11 +103,36 @@ public class ChatManager {
     }
 
     static Component renderItem(ConfigManager config, String path, Component name, Ledger.Payload item, String... values) {
-        Component label = name == null
-                ? Component.translatable(Material.valueOf(item.material()).translationKey()) : name;
-        // Insert untrusted names last so they cannot replace amounts or currency icons.
-        return config.render(config.getMessage(path, values))
-                .replaceText(b -> b.matchLiteral("{item}").replacement(label));
+        return insertLabel(config.render(config.getMessage(path, values)), name, item.material());
+    }
+
+    private static Component insertLabel(Component message, Component name, String material) {
+        Component label = name == null ? Component.translatable(Material.valueOf(material).translationKey()) : name;
+        // Insert names last so they cannot replace amounts or currency icons.
+        return message.replaceText(b -> b.matchLiteral("{item}").replacement(label));
+    }
+
+    public static Component itemAgreement(ConfigManager config, ItemStack held, Confirmation request) {
+        return itemAgreement(config, ItemDelivery.label(held), held.getType().name(), held.getAmount(), request);
+    }
+
+    static Component itemAgreement(ConfigManager config, Component name, String material, int amount, Confirmation request) {
+        Component summary = config.render(config.getMessage("messages.agreement.summary",
+                "{amount}", String.valueOf(amount), "{count}", String.valueOf(request.count())));
+        String command = "/hongbao itemconfirm " + request.token() + " ";
+        return Component.empty().append(insertLabel(summary, name, material))
+                .appendNewline().append(config.render(config.getRawMessage("messages.agreement.warning")))
+                .appendNewline().append(config.render(config.getRawMessage("messages.agreement.timeout")
+                        .replace("{seconds}", String.valueOf(request.seconds()))))
+                .appendNewline().append(button(config, command, "accept"))
+                .append(Component.text("    ")).append(button(config, command, "cancel"));
+    }
+
+    private static Component button(ConfigManager config, String command, String action) {
+        String path = "messages.agreement." + action;
+        return config.render(config.getRawMessage(path))
+                .hoverEvent(config.render(config.getRawMessage(path + "-hover")))
+                .clickEvent(ClickEvent.runCommand(command + action));
     }
 
     public void itemCreated(Player player, ItemRedPacket packet) {

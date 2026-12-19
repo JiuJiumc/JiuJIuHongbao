@@ -36,7 +36,15 @@ public final class ItemDelivery {
         var meta = stack.getItemMeta();
         if (meta == null) return null;
         var custom = meta.hasCustomName() ? ItemLabel.from(meta.customName()) : null;
-        return custom != null ? custom : ItemLabel.from(meta.itemName());
+        if (custom != null) return custom;
+        var named = ItemLabel.from(meta.itemName());
+        if (named != null) return named;
+        // Vanilla derives names for e.g. potions and tipped arrows from their components.
+        var effective = ItemLabel.from(stack.effectiveName());
+        if (effective instanceof net.kyori.adventure.text.TranslatableComponent t
+                && t.key().equals(stack.getType().translationKey()) && t.arguments().isEmpty()
+                && t.children().isEmpty() && t.fallback() == null) return null;
+        return effective;
     }
 
     // Plain-text compatibility accessor. Chat must retain the translatable component.

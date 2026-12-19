@@ -191,11 +191,22 @@ public class ConfigManager {
     // The Bukkit overload with an explicit fallback skips the bundled defaults.
     private String withDefault(String path, String fallback) {
         String value = config.getString(path);
+        if (path.startsWith("messages.agreement.") && (value == null || ChatColor.stripColor(
+                ChatColor.translateAlternateColorCodes('&', value)).isBlank())) return fallback;
         return value == null ? fallback : value;
     }
 
     private String defaultMessage(String path) {
         return switch (path) {
+            case "messages.agreement.summary" -> "&e物品红包发送协议 &8· &f{item} &7× &e{amount} &7共 &e{count} &7份";
+            case "messages.agreement.warning" -> "&c若发出的物品严重影响萌新的游戏进度，&c&l你的岛屿将被删除。";
+            case "messages.agreement.timeout" -> "&7请在 &e{seconds} 秒&7内确认，超时自动取消。";
+            case "messages.agreement.accept" -> "&a&l[同意发出]";
+            case "messages.agreement.cancel" -> "&c&l[取消发出]";
+            case "messages.agreement.accept-hover" -> "&a我已阅读并同意协议，发出主手整组物品。";
+            case "messages.agreement.cancel-hover" -> "&7取消本次发送，保留主手物品。";
+            case "messages.errors.item-confirm-expired" -> "&7此确认已失效。如需重新发送，请输入 &e/hb&7。";
+            case "messages.success.item-cancelled" -> "&7已取消发送物品红包，未扣除物品。";
             case "messages.chat.item-packet-sent" -> "&f{player} &7发了物品红包 &f{item} × {amount} &7/ {count} 份  &e[拆红包]";
             case "messages.chat.item-hover" -> "&e点击领取 &f{player} &e的物品红包。每人限领一份。";
             case "messages.chat.item-packet-claimed" -> "&e{claimer} &7领取了 {sender} 的物品红包 &f{item} × {amount}";
@@ -240,6 +251,10 @@ public class ConfigManager {
             if (value.strip().equalsIgnoreCase("false")) return false;
         }
         return null;
+    }
+
+    public int itemConfirmSeconds() {
+        return Math.clamp(config.getInt("redpacket.item-packets.confirm-seconds", 60), 10, 300);
     }
 
     public boolean itemPacketsEnabled() {

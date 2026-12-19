@@ -25,6 +25,8 @@ redpacket:
   item-packets:
     # 填 true 或 false。无效值会关闭新物品红包并在日志中提示。
     enabled: true
+    # 确认协议的有效时间，单位秒，范围 10～300。超时不扣物。
+    confirm-seconds: 60
 
 # 数据库设置 Database Settings (暂未使用)
 database:
@@ -58,7 +60,17 @@ messages:
     winner: "&6手气王 {winner} &7· {sender} 的拼手气红包 &f{amount} {coin}"
     packet-expired: "&7未领取的 &6{amount} &7{coin}已退回你的账户。"
     item-packet-expired: "&7未领取的物品红包已退回，共 &f{item} × {amount}。"
+  # 仅发送人可见。保留物品、数量、份数和秒数变量。按钮只用于本次发送。
+  agreement:
+    summary: "&e物品红包发送协议 &8· &f{item} &7× &e{amount} &7共 &e{count} &7份"
+    warning: "&c若发出的物品严重影响萌新的游戏进度，&c&l你的岛屿将被删除。"
+    timeout: "&7请在 &e{seconds} 秒&7内确认，超时自动取消。"
+    accept: "&a&l[同意发出]"
+    cancel: "&c&l[取消发出]"
+    accept-hover: "&a我已阅读并同意协议，发出主手整组物品。"
+    cancel-hover: "&7取消本次发送，保留主手物品。"
   errors:
+    item-confirm-expired: "&7此确认已失效。如需重新发送，请输入 &e/hb&7。"
     no-permission: "&c你还没有使用此命令的权限。"
     economy: "&c暂时无法连接经济系统，请稍后再试。"
     insufficient-funds: "&c余额不足。&7请重新输入金额，或输入 &e取消&7。"
@@ -85,6 +97,7 @@ messages:
     failed: "&c交易未完成。&7请检查余额和权限，稍后再试。"
     command: "&7没有这个用法。输入 &e/hb help &7查看帮助。"
   success:
+    item-cancelled: "&7已取消发送物品红包，未扣除物品。"
     packet-created: "&a红包已发出 &8· &6{amount} &7{coin}，共 &e{count} &7份。"
     item-packet-created: "&a物品红包已发出 &8· &f{item} &7× &e{amount} &7，共 &e{count} &7份。"
     packet-claimed: "&7已到账 &f{amount} {coin}"

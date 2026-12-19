@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.TranslatableComponent;
 
+import net.kyori.adventure.text.format.TextDecoration;
 import java.util.ArrayList;
 import java.util.regex.Pattern;
 
@@ -45,6 +46,9 @@ final class ItemLabel {
             }
             result = label.arguments(args);
         }
+        result = result.color(source.color()).font(source.font())
+                .decoration(TextDecoration.BOLD, source.decoration(TextDecoration.BOLD))
+                .decoration(TextDecoration.ITALIC, source.decoration(TextDecoration.ITALIC));
         if (depth < 12) for (Component child : source.children()) {
             if (nodes <= 0 || characters == 0) break;
             result = result.append(copy(child, depth + 1));

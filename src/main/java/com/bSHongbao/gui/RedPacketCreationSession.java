@@ -3,6 +3,8 @@ package com.bSHongbao.gui;
 import com.bSHongbao.model.RedPacket;
 
 import java.math.BigDecimal;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentMap;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -13,7 +15,10 @@ public class RedPacketCreationSession {
     private final RedPacket.RedPacketType type;
     private final ItemStack stack;
     private final int slot;
-    private final long createTime;
+    private final long createTime = System.currentTimeMillis();
+    private final Confirmation confirmation;
+
+    public record Confirmation(String token, int count, int seconds) {}
     private volatile Step step;
     private BigDecimal amount;
     
@@ -25,8 +30,33 @@ public class RedPacketCreationSession {
         this.type = type;
         this.slot = slot;
         this.stack = stack == null ? null : stack.clone();
-        this.createTime = System.currentTimeMillis();
+        this.confirmation = null;
         this.step = stack != null ? Step.WAITING_FOR_ITEM_COUNT : Step.WAITING_FOR_AMOUNT;
+    }
+
+    private RedPacketCreationSession(RedPacketCreationSession selection, int count, int seconds) {
+        if (selection.step != Step.WAITING_FOR_ITEM_COUNT || count < 1 || count > selection.stack.getAmount())
+            throw new IllegalArgumentException("Invalid item selection");
+        this.type = null;
+        this.slot = selection.slot;
+        this.stack = selection.stack; // Private snapshot, never mutated or exposed.
+        this.confirmation = new Confirmation(UUID.randomUUID().toString(), count, seconds);
+        this.step = Step.WAITING_FOR_ITEM_CONFIRM;
+    }
+
+    public RedPacketCreationSession pending(int count, int seconds) {
+        return new RedPacketCreationSession(this, count, seconds);
+    }
+
+    public Confirmation confirmation() { return confirmation; }
+
+    /** Consume exactly the displayed request. A stale button cannot remove its replacement. */
+    public static RedPacketCreationSession consume(ConcurrentMap<UUID, RedPacketCreationSession> sessions,
+                                                    UUID owner, String token) {
+        var current = sessions.get(owner);
+        if (current == null || current.confirmation == null || !current.confirmation.token().equals(token)
+                || !sessions.remove(owner, current) || current.isExpired()) return null;
+        return current;
     }
 
     public static RedPacketCreationSession item(int slot, ItemStack stack) {
@@ -40,7 +70,7 @@ public class RedPacketCreationSession {
         WAITING_FOR_AMOUNT,
         WAITING_FOR_COUNT,
         WAITING_FOR_ITEM_COUNT,
-        COMPLETED
+        WAITING_FOR_ITEM_CONFIRM
     }
     
     // Getters and Setters
@@ -73,9 +103,10 @@ public class RedPacketCreationSession {
     }
     
     /**
-     * 检查会话是否过期（5分钟）
+     * 输入限时 5 分钟，待确认阶段单独计时
      */
     public boolean isExpired() {
-        return System.currentTimeMillis() - createTime > 5 * 60 * 1000;
+        long seconds = confirmation == null ? 300 : confirmation.seconds();
+        return System.currentTimeMillis() - createTime >= seconds * 1000L;
     }
 }

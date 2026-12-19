@@ -24,6 +24,15 @@ public class ConfigCheck {
         legacy.loadFromString("items:\n  normal-packet:\n    slot: 13\n  lucky-packet:\n    slot: 15\n");
         legacy.setDefaults(defaults);
         var old = new ConfigManager(null, legacy);
+        check(old.itemConfirmSeconds() == 60, "default timeout");
+        legacy.set("messages.agreement.warning", "&c ");
+        legacy.set("messages.agreement.accept", "");
+        checkAgreement(old);
+        legacy.set("redpacket.item-packets.confirm-seconds", 1);
+        check(old.itemConfirmSeconds() == 10, "minimum timeout");
+        legacy.set("redpacket.item-packets.confirm-seconds", 999);
+        check(old.itemConfirmSeconds() == 300, "maximum timeout");
+        legacy.set("redpacket.item-packets", null);
         check(old.itemPacketsEnabled() && old.validateConfig(), "legacy defaults");
         check(old.getItemSlot("items.item-packet.slot") == 12, "legacy slot conflict");
         for (String value : new String[]{"true", "'TRUE'", "false", "'false'", "' False '", "typo", "0", "null", "[]"}) {
@@ -42,6 +51,33 @@ public class ConfigCheck {
             check(config.validateConfig() != expected, "slot conflict " + value);
         }
         System.out.println("PASS 9 item flag variants, bundled defaults, legacy fallback and slot collisions");
+    }
+
+    private static void checkAgreement(ConfigManager config) {
+        String key = "item.kaleidoscopecookery.lettuce";
+        var token = java.util.UUID.randomUUID().toString();
+        var request = new com.bSHongbao.gui.RedPacketCreationSession.Confirmation(token, 3, 60);
+        var font = net.kyori.adventure.key.Key.key("test:icon");
+        var color = net.kyori.adventure.text.format.NamedTextColor.GREEN;
+        var name = ItemLabel.from(Component.translatable(key).font(font).color(color)
+                .clickEvent(ClickEvent.runCommand("/test")).insertion("test"));
+        check(font.equals(name.font()) && color.equals(name.color()) && containsKey(name, key), "safe style");
+        var message = ChatManager.itemAgreement(config, name, "PAPER", 17, request);
+        var plain = PlainTextComponentSerializer.plainText();
+        String text = plain.serialize(message);
+        check(text.contains("17") && text.contains("3 份") && text.contains("60 秒")
+                && text.contains("萌新") && text.contains("岛屿将被删除") && !text.contains("{"), text);
+        var buttons = message.children().stream().filter(c -> c.clickEvent() != null).toList();
+        check(buttons.size() == 2 && message.clickEvent() == null, "button count");
+        for (var c : message.children()) if (c.clickEvent() == null) containsKey(c, "unused");
+        for (int i = 0; i < 2; i++) {
+            var button = buttons.get(i);
+            check(button.hoverEvent() != null && plain.serialize(button).equals(i == 0 ? "[同意发出]" : "[取消发出]"),
+                    "button text");
+            check(ClickEvent.runCommand("/hongbao itemconfirm " + token + (i == 0 ? " accept" : " cancel"))
+                    .equals(button.clickEvent()), "button action");
+        }
+        System.out.println("PASS agreement, fallback, quantity, button isolation, safe font and color");
     }
 
     private static boolean containsKey(Component component, String key) {

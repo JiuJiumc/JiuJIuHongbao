@@ -8,8 +8,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
-import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
@@ -60,10 +59,12 @@ public class PlayerListener implements Listener {
         var gui = plugin.getRedPacketGUI();
         var session = gui.getCreationSession(id);
         if (session == null) return;
-        event.setCancelled(true);
         String message = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
                 .plainText().serialize(event.originalMessage());
         var step = session.getStep();
+        if (step == RedPacketCreationSession.Step.WAITING_FOR_ITEM_CONFIRM
+                && !"取消".equals(message.trim()) && !"cancel".equalsIgnoreCase(message.trim())) return;
+        event.setCancelled(true);
         SchedulerCompat.runEntityTask(plugin, player, () -> {
             if (gui.getCreationSession(id) != session || step != session.getStep()) return;
             if (session.isExpired()) {
@@ -83,6 +84,11 @@ public class PlayerListener implements Listener {
     public void close(org.bukkit.event.inventory.InventoryCloseEvent event) {
         if (event.getInventory().getHolder() instanceof com.bSHongbao.gui.RedPacketGUI.Menu)
             plugin.closed(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void death(PlayerDeathEvent event) {
+        plugin.getRedPacketGUI().cancelItemSession(event.getEntity().getUniqueId());
     }
 
     @EventHandler
