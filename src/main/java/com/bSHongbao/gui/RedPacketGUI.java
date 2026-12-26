@@ -71,7 +71,7 @@ public class RedPacketGUI {
         menu.lucky = luckySlot;
         inventory.setItem(luckySlot, luckyPacket);
 
-        if (config.itemPacketsEnabled()) {
+        if (config.canSendItems(player.isOp())) {
             ItemStack itemPacket = createItemPacketItem(config);
             int itemSlot = config.getItemSlot("items.item-packet.slot");
             menu.item = itemSlot;
@@ -112,17 +112,8 @@ public class RedPacketGUI {
             decoration.setItemMeta(meta);
         }
         
-        // 填充除了红包选项位置外的所有槽位
-        int normalSlot = config.getItemSlot("items.normal-packet.slot");
-        int luckySlot = config.getItemSlot("items.lucky-packet.slot");
-        int itemSlot = config.itemPacketsEnabled()
-                ? config.getItemSlot("items.item-packet.slot") : -1;
-        
-        for (int i = 0; i < 27; i++) {
-            if (i != normalSlot && i != luckySlot && i != itemSlot) {
-                inventory.setItem(i, decoration);
-            }
-        }
+        // Visible buttons replace their panes. Hidden buttons never register a clickable slot.
+        for (int i = 0; i < inventory.getSize(); i++) inventory.setItem(i, decoration);
     }
     
     /**
@@ -222,7 +213,8 @@ public class RedPacketGUI {
         creationSessions.put(playerId, session);
         
         // 提示输入金额
-        String message = plugin.getConfigManager().getMessage("messages.prompts.enter-amount", "{type}", type.getDisplayName());
+        String message = plugin.getConfigManager().getMessage(player.isOp()
+                ? "messages.prompts.enter-amount" : "messages.prompts.enter-player-amount", "{type}", type.getDisplayName());
         String cancelHint = plugin.getConfigManager().getRawMessage("messages.prompts.cancel-hint");
         
         player.sendMessage(plugin.getConfigManager().render(message));
@@ -234,9 +226,9 @@ public class RedPacketGUI {
     }
 
     private void startItemPacketCreation(Player player, RedPacketCreationSession selection) {
-        if (!plugin.getConfigManager().itemPacketsEnabled()) {
-            player.sendMessage(plugin.getConfigManager().render(
-                    plugin.getConfigManager().getMessage("messages.errors.item-disabled")));
+        var settings = plugin.getConfigManager().snapshot();
+        if (!settings.canSendItems(player.isOp())) {
+            player.sendMessage(settings.render(settings.getMessage("messages.errors." + settings.itemDenial())));
             return;
         }
         ItemStack held = player.getInventory().getItemInMainHand();
@@ -310,6 +302,12 @@ public class RedPacketGUI {
             return true;
         }
         
+        var settings = plugin.getConfigManager().snapshot();
+        if (settings.exceedsPlayerMax(player.isOp(), amount)) {
+            player.sendMessage(settings.render(settings.getMessage("messages.errors.amount-too-high")));
+            return true;
+        }
+
         // 检查余额
         if (!plugin.getEconomyManager().hasEnough(player, amount)) {
             String errorMsg = plugin.getConfigManager().getMessage("messages.errors.insufficient-funds", "{amount}", amount.toString());
@@ -373,10 +371,11 @@ public class RedPacketGUI {
             return true;
         }
         var settings = config.snapshot();
-        if (!settings.itemPacketsEnabled() || player.isDead() || !player.hasPermission("bshongbao.use")) {
+        boolean allowed = settings.canSendItems(player.isOp());
+        if (!allowed || player.isDead() || !player.hasPermission("bshongbao.use")) {
             creationSessions.remove(player.getUniqueId(), session);
-            player.sendMessage(settings.render(settings.getMessage(!settings.itemPacketsEnabled()
-                    ? "messages.errors.item-disabled" : "messages.errors.item-confirm-expired")));
+            player.sendMessage(settings.render(settings.getMessage("messages.errors." +
+                    (allowed ? "item-confirm-expired" : settings.itemDenial()))));
             return true;
         }
         var pending = session.pending(count, settings.itemConfirmSeconds());
@@ -405,6 +404,8 @@ public class RedPacketGUI {
             player.sendMessage(config.render(config.getMessage("messages.success.item-cancelled")));
         } else if (!player.hasPermission("bshongbao.use")) {
             player.sendMessage(config.render(config.getMessage("messages.errors.no-permission")));
+        } else if (!config.canSendItems(player.isOp())) {
+            player.sendMessage(config.render(config.getMessage("messages.errors." + config.itemDenial())));
         } else if (!pending.matches(player.getInventory().getHeldItemSlot(), player.getInventory().getItemInMainHand())) {
             player.sendMessage(config.render(config.getMessage("messages.errors.item-changed")));
         } else {

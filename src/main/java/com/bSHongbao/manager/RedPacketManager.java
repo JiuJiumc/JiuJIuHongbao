@@ -92,6 +92,10 @@ public final class RedPacketManager {
 
     public void send(Player player, RedPacket.RedPacketType type, BigDecimal amount, int count) {
         var config = plugin.getConfigManager();
+        if (config.exceedsPlayerMax(player.isOp(), amount)) {
+            player.sendMessage(config.render(config.getMessage("messages.errors.amount-blocked")));
+            return;
+        }
         int digits = plugin.getEconomy().fractionalDigits();
         RedPacket packet;
         try {
@@ -116,8 +120,8 @@ public final class RedPacketManager {
             player.sendMessage(config.render(config.getMessage("messages.errors.busy")));
             return;
         }
-        if (!config.itemPacketsEnabled()) {
-            player.sendMessage(config.render(config.getMessage("messages.errors.item-disabled")));
+        if (!config.canSendItems(player.isOp())) {
+            player.sendMessage(config.render(config.getMessage("messages.errors." + config.itemDenial())));
             return;
         }
         ItemStack held = player.getInventory().getItemInMainHand();
@@ -251,6 +255,12 @@ public final class RedPacketManager {
         if (takeWaiting(op)) io.execute(() -> complete(op, false));
     }
 
+    // A sender may lose OP while the reservation is being written. Claims and returns are independent.
+    static boolean allowedAtSettlement(ConfigManager config, Tx tx, boolean op) {
+        if (tx.kind() != Kind.SEND) return true;
+        return tx.item() == null ? !config.exceedsPlayerMax(op, tx.amount()) : config.canSendItems(op);
+    }
+
     private void execute(Operation op, Player player) {
         Tx t = op.tx;
         synchronized (this) {
@@ -264,15 +274,15 @@ public final class RedPacketManager {
         Boolean result = false;
         try {
             if (player.isOnline() && (t.kind() == Kind.REFUND || player.hasPermission("bshongbao.use"))) {
+                var config = plugin.getConfigManager().snapshot();
+                if (!allowedAtSettlement(config, t, player.isOp())) return; // finally releases the reservation as unpaid
                 if (t.item() == null) {
                     result = null;
                     result = t.kind() == Kind.SEND
                             ? plugin.getEconomyManager().withdraw(player, t.amount())
                             : plugin.getEconomyManager().deposit(player, t.amount());
                 } else if (!player.isDead() && op.sameSession(player)) {
-                    var config = plugin.getConfigManager();
-                    if (t.kind() != Kind.SEND || (config.itemPacketsEnabled()
-                            && op.itemPacket.getTotalCount() <= config.getMaxPacketCount())) {
+                    if (t.kind() != Kind.SEND || op.itemPacket.getTotalCount() <= config.getMaxPacketCount()) {
                         result = null;
                         ItemStack stack = ItemDelivery.restore(t.item(), t.units());
                         result = t.kind() == Kind.SEND
@@ -344,7 +354,10 @@ public final class RedPacketManager {
                 SchedulerCompat.runGlobal(plugin, () -> plugin.getChatManager().broadcastRedPacket(op.packet));
             dispatch(t.actor(), p -> {
                 if (!paid) {
-                    if (t.kind() != Kind.REFUND) p.sendMessage(plugin.getConfigManager().render(plugin.getConfigManager().getMessage("messages.errors.failed")));
+                    if (t.kind() == Kind.REFUND) return;
+                    var config = plugin.getConfigManager().snapshot();
+                    String reason = allowedAtSettlement(config, t, p.isOp()) ? "failed" : "amount-blocked";
+                    p.sendMessage(config.render(config.getMessage("messages.errors." + reason)));
                     return;
                 }
                 switch (t.kind()) {
@@ -382,7 +395,7 @@ public final class RedPacketManager {
             } else if (!paid) {
                 String reason = player.isDead() || !player.hasPermission("bshongbao.use")
                         ? "failed" : t.kind() == Kind.CLAIM ? "item-no-space"
-                        : !config.itemPacketsEnabled() ? "item-disabled"
+                        : !config.canSendItems(player.isOp()) ? config.itemDenial()
                         : op.itemPacket.getTotalCount() > config.getMaxPacketCount() ? "busy" : "item-changed";
                 player.sendMessage(config.render(config.getMessage("messages.errors." + reason)));
             } else switch (t.kind()) {

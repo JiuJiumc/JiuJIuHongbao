@@ -158,7 +158,7 @@ public class RedPacketCommand implements CommandExecutor, TabCompleter {
 
     private void sendHelpMessage(Player player) {
         var c = plugin.getConfigManager();
-        player.sendMessage(c.getMessage("messages.help.open"));
+        player.sendMessage(c.getMessage(player.isOp() ? "messages.help.open" : "messages.help.open-player"));
         player.sendMessage(c.getMessage("messages.help.claim"));
         if (player.hasPermission("bshongbao.admin")) player.sendMessage(c.getMessage("messages.help.admin"));
     }

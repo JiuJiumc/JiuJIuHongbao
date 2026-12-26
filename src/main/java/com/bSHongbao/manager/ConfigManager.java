@@ -13,6 +13,31 @@ import java.math.BigDecimal;
 public class ConfigManager {
     private final JiuJIuHongbao plugin;
     private volatile FileConfiguration config;
+    private static final String PLAYER_MAX = "redpacket.player-max-total-amount";
+
+    private static final java.util.regex.Pattern AMOUNT =
+            java.util.regex.Pattern.compile("[0-9]{1,10}(?:[.][0-9]{1,2})?");
+
+    public BigDecimal playerMaxTotal() {
+        String value = config.getString(PLAYER_MAX, "100");
+        if (AMOUNT.matcher(value).matches()) {
+            BigDecimal cap = new BigDecimal(value);
+            if (cap.signum() > 0) return cap;
+        }
+        throw new IllegalArgumentException(PLAYER_MAX + " 应为正数，整数最多十位，小数最多两位");
+    }
+
+    public boolean exceedsPlayerMax(boolean op, BigDecimal total) {
+        return !op && total.compareTo(playerMaxTotal()) > 0;
+    }
+
+    public boolean canSendItems(boolean op) {
+        return op && itemPacketsEnabled();
+    }
+
+    public String itemDenial() {
+        return itemPacketsEnabled() ? "item-op-only" : "item-disabled";
+    }
     public net.kyori.adventure.text.Component render(String message) {
         return com.bSHongbao.Coin.render(message.replace("金币", "{coin}"), config.getBoolean("coin-icon", true));
     }
@@ -55,6 +80,8 @@ public class ConfigManager {
             next.setDefaults(defaults);
         } else next.setDefaults(config.getDefaults());
         var candidate = new ConfigManager(plugin, next);
+        if (candidate.playerMaxTotal().compareTo(candidate.getMinTotalAmount()) < 0)
+            plugin.getLogger().warning(PLAYER_MAX + " 低于红包最低金额，普通玩家将无法发送金额红包。");
         if (!candidate.validateConfig()) throw new IllegalArgumentException("Invalid configuration");
         if (candidate.itemFlag() == null)
             plugin.getLogger().warning("redpacket.item-packets.enabled 应为 true 或 false，本次已关闭物品红包发送。");
@@ -126,6 +153,8 @@ public class ConfigManager {
      */
     public String getMessage(String path) {
         String message = withDefault(path, defaultMessage(path));
+        if (message.contains("{playerMax}"))
+            message = message.replace("{playerMax}", playerMaxTotal().stripTrailingZeros().toPlainString());
         return getPrefix() + ChatColor.translateAlternateColorCodes('&', message)
                 .replace("{min}", getMinTotalAmount().stripTrailingZeros().toPlainString())
                 .replace("{max}", String.valueOf(getMaxPacketCount()));
