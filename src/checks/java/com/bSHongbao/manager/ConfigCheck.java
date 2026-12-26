@@ -24,6 +24,7 @@ public class ConfigCheck {
         legacy.loadFromString("items:\n  normal-packet:\n    slot: 13\n  lucky-packet:\n    slot: 15\n");
         legacy.setDefaults(defaults);
         var old = new ConfigManager(null, legacy);
+        checkSenderRules(old, legacy);
         check(old.itemConfirmSeconds() == 60, "default timeout");
         legacy.set("messages.agreement.warning", "&c ");
         legacy.set("messages.agreement.accept", "");
@@ -51,6 +52,47 @@ public class ConfigCheck {
             check(config.validateConfig() != expected, "slot conflict " + value);
         }
         System.out.println("PASS 9 item flag variants, bundled defaults, legacy fallback and slot collisions");
+    }
+
+    private static void checkSenderRules(ConfigManager rules, YamlConfiguration legacy) {
+        var item = new Ledger.Payload("PAPER", "sample");
+        for (boolean op : new boolean[]{false, true}) {
+            check(rules.canSendItems(op) == op, "item sender");
+            for (long cents : new long[]{9999, 10000, 10001, 100000}) {
+                var amount = java.math.BigDecimal.valueOf(cents, 2);
+                check(rules.exceedsPlayerMax(op, amount) == (!op && cents > 10000), "amount " + cents);
+                for (var kind : Ledger.Kind.values()) {
+                    var money = new Ledger.Tx(kind, "packet", "owner", "actor", cents);
+                    var stack = new Ledger.Tx(kind, "packet", "owner", "actor", 2, item);
+                    boolean receiving = kind != Ledger.Kind.SEND;
+                    check(RedPacketManager.allowedAtSettlement(rules, money, op)
+                            == (receiving || op || cents <= 10000), "money " + kind);
+                    check(RedPacketManager.allowedAtSettlement(rules, stack, op)
+                            == (receiving || op), "items " + kind);
+                }
+            }
+        }
+        for (String key : new String[]{"help.open-player", "prompts.enter-player-amount",
+                "errors.amount-too-high", "errors.amount-blocked"}) {
+            String text = rules.getMessage("messages." + key);
+            check(text.contains("100") && !text.contains("{playerMax}"), text);
+        }
+        check(rules.getMessage("messages.errors.item-op-only").contains("OP"), "item denial");
+        legacy.set("redpacket.player-max-total-amount", 50.25);
+        check(!rules.exceedsPlayerMax(false, new java.math.BigDecimal("50.25"))
+                && rules.exceedsPlayerMax(false, new java.math.BigDecimal("50.26")), "custom cap");
+        for (Object bad : new Object[]{0, -1, "bad", "1.005", ".inf"}) {
+            legacy.set("redpacket.player-max-total-amount", bad);
+            try {
+                rules.playerMaxTotal();
+                throw new AssertionError("accepted " + bad);
+            } catch (IllegalArgumentException expected) { }
+        }
+        legacy.set("redpacket.player-max-total-amount", null);
+        legacy.set("redpacket.item-packets.enabled", false);
+        check(!rules.canSendItems(true), "global off");
+        legacy.set("redpacket.item-packets", null);
+        System.out.println("PASS OP and player limits, old config, messages, settlement, claims and refunds");
     }
 
     private static void checkAgreement(ConfigManager config) {

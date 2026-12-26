@@ -11,6 +11,8 @@ redpacket:
   broadcast-winner: true
   # 最低红包总金额 Minimum total amount
   min-total-amount: 10.00
+  # 非 OP 每个普通或拼手气红包的总额上限，含该数值，最多两位小数。请设为不小于最低总额的正数。
+  player-max-total-amount: 100.00
   
   # 最大红包份数 Maximum packet count
   max-packet-count: 50
@@ -21,7 +23,7 @@ redpacket:
   # 最小单个红包金额 Minimum single packet amount
   min-single-amount: 0.01
 
-  # 是否允许发送主手整组物品。关闭后仍可领取已发出的红包和退回物品。
+  # 是否允许 OP 发送主手整组物品。关闭后仍可领取已发出的红包和退回物品。
   item-packets:
     # 填 true 或 false。无效值会关闭新物品红包并在日志中提示。
     enabled: true
@@ -45,6 +47,7 @@ messages:
   gui:
     main-title: "&c&l红包系统"
   help:
+    open-player: "&e/hb &7发送普通或拼手气红包，单个红包总额最多 &6{playerMax} J点&7。物品红包仅 OP 可发。"
     open: "&e/hb &7打开菜单，选择普通、拼手气或物品红包"
     claim: "&7收到红包时，点击聊天里的 &a[拆红包] &7即可领取。"
     admin: "&e/hb info &7查看状态  &8·  &e/hb reload &7重载配置"
@@ -70,6 +73,9 @@ messages:
     accept-hover: "&a我已阅读并同意协议，发出主手整组物品。"
     cancel-hover: "&7取消本次发送，保留主手物品。"
   errors:
+    item-op-only: "&7只有 &eOP &7可以发送物品红包，你仍可正常领取。"
+    amount-too-high: "&7单个红包总额不能超过 &6{playerMax} &7{coin}，请重新输入金额或输入 &e取消&7。"
+    amount-blocked: "&7红包总额超过 &6{playerMax} &7{coin}，已取消发送，未扣款。"
     item-confirm-expired: "&7此确认已失效。如需重新发送，请输入 &e/hb&7。"
     no-permission: "&c你还没有使用此命令的权限。"
     economy: "&c暂时无法连接经济系统，请稍后再试。"
@@ -105,6 +111,7 @@ messages:
     reload-success: "&a红包配置已更新。"
     cancelled: "&7已取消发红包，未扣款。"
   prompts:
+    enter-player-amount: "&e1/2 &8· &f请输入{type}总金额，范围 &6{min}～{playerMax} &f{coin}。"
     enter-amount: "&e1/2 &8· &f请输入{type}总金额，最低 &6{min} &f{coin}。"
     enter-count: "&e2/2 &8· &6{amount} &f{coin}分成几份？请输入 &e1～{max} &f的整数。"
     enter-item-count: "&f主手共 &e{amount} &f个，将整组发出。请输入份数 &e1～{limit}&f。"
