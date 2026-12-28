@@ -163,6 +163,14 @@ public class ChatManager {
                     "{winner}", winner.name(), "{sender}", packet.getSenderName(),
                     "{amount}", winner.amount().toPlainString())));
         }
+        if (winner != null && config.broadcastUnluckiest()) {
+            var lowest = packet.unluckiest();
+            if (lowest != null) {
+                plugin.getServer().sendMessage(config.render(config.getMessage("messages.chat.unluckiest",
+                        "{unluckiest}", lowest.name(), "{sender}", packet.getSenderName(),
+                        "{amount}", lowest.amount().toPlainString())));
+            }
+        }
     }
 
     public void sendExpirationNotice(Player player, BigDecimal refund) {

@@ -66,6 +66,14 @@ public class RedPacket {
 
     public record Winner(String name, BigDecimal amount) {}
     private Winner best;
+    private Winner lowest;
+
+    public synchronized Winner unluckiest() {
+        if (uncertain || !isFullyClaimed() || lowest == null || lowest.amount().compareTo(best.amount()) == 0)
+            return null;
+        return lowest;
+    }
+
     private boolean uncertain;
 
     // Only the ledger worker completes payouts. Return the result on the last confirmed share.
@@ -76,6 +84,7 @@ public class RedPacket {
         if (uncertain || !Boolean.TRUE.equals(paid)) return null;
         BigDecimal amount = claimedPlayers.get(id);
         if (best == null || amount.compareTo(best.amount()) > 0) best = new Winner(name, amount);
+        if (lowest == null || amount.compareTo(lowest.amount()) < 0) lowest = new Winner(name, amount);
         return isFullyClaimed() ? best : null;
     }
 

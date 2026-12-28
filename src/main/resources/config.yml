@@ -9,6 +9,8 @@ redpacket:
   broadcast-claims: true
   # 领取公告开启时，拼手气红包全部到账后公布一次手气王。同额取先到账者。
   broadcast-winner: true
+  # 领取公告开启时，是否公布拼手气最低金额得主。同额取先到账者，单人或全员同额不公布此项。
+  broadcast-unluckiest: true
   # 最低红包总金额 Minimum total amount
   min-total-amount: 10.00
   
@@ -57,6 +59,8 @@ messages:
     item-hover: "&e点击领取 &f{player} &e的物品红包。每人限领一份。"
     packet-claimed: "&e{claimer} &7领取了 {sender} 的{type} &f{amount} {coin}"
     item-packet-claimed: "&e{claimer} &7领取了 {sender} 的物品红包 &f{item} × {amount}"
+    # 可修改称号及颜色，保留玩家名、发送者、金额和货币占位符。
+    unluckiest: "&d非酋之王 {unluckiest} &7· {sender} 的拼手气红包 &f{amount} {coin}"
     winner: "&6手气王 {winner} &7· {sender} 的拼手气红包 &f{amount} {coin}"
     packet-expired: "&7未领取的 &6{amount} &7{coin}已退回你的账户。"
     item-packet-expired: "&7未领取的物品红包已退回，共 &f{item} × {amount}。"
