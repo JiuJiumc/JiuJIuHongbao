@@ -15,13 +15,32 @@ public class PacketCheck {
             var a = packet.claim("a");
             var b = packet.claim("b");
             check(packet.finishClaim("b", "Bob", i == 2 ? null : Boolean.TRUE) == null);
+            check(packet.unluckiest() == null);
             var winner = packet.finishClaim("a", "Alice", true);
             if (i == 0 || i == 2) check(winner == null);
             else check(winner.name().equals(a.compareTo(b) > 0 ? "Alice" : "Bob")
                     && winner.amount().equals(a.max(b)));
+            var low = packet.unluckiest();
+            if (winner == null || a.compareTo(b) == 0) check(low == null);
+            else check(low.name().equals(a.compareTo(b) < 0 ? "Alice" : "Bob")
+                    && low.amount().equals(a.min(b)));
             check(packet.claim("a") == null);
         }
         System.out.println("PASS 1000 winner cases incl tie, reverse settlement, retry, uncertain and normal");
+        for (int count : new int[]{1, 4}) {
+            var lucky = new RedPacket("owner", "a", RedPacket.RedPacketType.LUCKY,
+                    BigDecimal.valueOf(count + 1), count, 5, 0, BigDecimal.ONE);
+            var shares = new BigDecimal[count];
+            for (int k = 0; k < count; k++) shares[k] = lucky.claim("p" + k);
+            String firstMin = null;
+            for (int k = count - 1; k >= 0; k--) {
+                if (firstMin == null && shares[k].equals(BigDecimal.ONE)) firstMin = "p" + k;
+                check((lucky.finishClaim("p" + k, "p" + k, true) != null) == (k == 0));
+            }
+            if (count == 1) check(lucky.unluckiest() == null);
+            else check(lucky.unluckiest().name().equals(firstMin));
+        }
+        System.out.println("PASS lowest payout, tied minimum by settlement order and single share");
         var gift = new RedPacket("system:target", "system", RedPacket.RedPacketType.NORMAL,
                 BigDecimal.TEN, 1, 5, 0, BigDecimal.ONE);
         check(gift.claim("other") == null);

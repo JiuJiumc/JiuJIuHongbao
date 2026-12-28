@@ -42,6 +42,7 @@ public class ConfigManager {
         return com.bSHongbao.Coin.render(message.replace("金币", "{coin}"), config.getBoolean("coin-icon", true));
     }
 
+    public boolean broadcastUnluckiest() { return config.getBoolean("redpacket.broadcast-unluckiest", true); }
     public boolean broadcastWinner() { return config.getBoolean("redpacket.broadcast-winner", true); }
     public boolean broadcastClaims() { return config.getBoolean("redpacket.broadcast-claims", false); }
     public int capacity() { return Math.clamp(config.getInt("redpacket.capacity", 512), 1, 1024); }
@@ -227,6 +228,7 @@ public class ConfigManager {
 
     private String defaultMessage(String path) {
         return switch (path) {
+            case "messages.chat.unluckiest" -> "&d非酋之王 {unluckiest} &7· {sender} 的拼手气红包 &f{amount} {coin}";
             case "messages.agreement.summary" -> "&e物品红包发送协议 &8· &f{item} &7× &e{amount} &7共 &e{count} &7份";
             case "messages.agreement.warning" -> "&c若发出的物品严重影响萌新的游戏进度，&c&l你的岛屿将被删除。";
             case "messages.agreement.timeout" -> "&7请在 &e{seconds} 秒&7内确认，超时自动取消。";
